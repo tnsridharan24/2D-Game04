@@ -3,6 +3,22 @@
 
   const LOGICAL_WIDTH = 1280;
   const LOGICAL_HEIGHT = 720;
+  const FLOOR_BOUNDS = { x: 70, y: 76, width: 1140, height: 568 };
+  const STATIC_OBSTACLES = [
+    { x: 138, y: 158, width: 68, height: 78, type: "column" },
+    { x: 268, y: 154, width: 176, height: 78, type: "rack" },
+    { x: 515, y: 164, width: 68, height: 78, type: "column" },
+    { x: 786, y: 148, width: 128, height: 108, type: "crate" },
+    { x: 1002, y: 166, width: 156, height: 78, type: "rack" },
+    { x: 134, y: 382, width: 118, height: 98, type: "crate" },
+    { x: 302, y: 432, width: 68, height: 84, type: "column" },
+    { x: 456, y: 376, width: 186, height: 88, type: "rack" },
+    { x: 704, y: 414, width: 124, height: 98, type: "crate" },
+    { x: 898, y: 346, width: 68, height: 84, type: "column" },
+    { x: 1014, y: 410, width: 144, height: 82, type: "rack" },
+    { x: 438, y: 548, width: 142, height: 58, type: "crate" },
+    { x: 786, y: 548, width: 142, height: 58, type: "crate" },
+  ];
   const canvas = document.querySelector("#game-canvas");
   const context = canvas?.getContext("2d");
 
@@ -10,61 +26,264 @@
     throw new Error("Unable to initialize the game canvas.");
   }
 
-  function drawFoundation() {
-    const gradient = context.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-    gradient.addColorStop(0, "#172129");
-    gradient.addColorStop(1, "#10171d");
+  function drawFloor() {
+    const gradient = context.createLinearGradient(0, 76, 0, 644);
+    gradient.addColorStop(0, "#343d40");
+    gradient.addColorStop(0.52, "#2c3538");
+    gradient.addColorStop(1, "#252e31");
     context.fillStyle = gradient;
-    context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    context.fillRect(
+      FLOOR_BOUNDS.x,
+      FLOOR_BOUNDS.y,
+      FLOOR_BOUNDS.width,
+      FLOOR_BOUNDS.height
+    );
 
-    context.strokeStyle = "rgba(132, 155, 164, 0.035)";
+    context.save();
+    context.beginPath();
+    context.rect(
+      FLOOR_BOUNDS.x,
+      FLOOR_BOUNDS.y,
+      FLOOR_BOUNDS.width,
+      FLOOR_BOUNDS.height
+    );
+    context.clip();
+
+    context.strokeStyle = "rgba(196, 209, 207, 0.075)";
     context.lineWidth = 1;
-    for (let x = 0; x <= LOGICAL_WIDTH; x += 48) {
+    for (let x = FLOOR_BOUNDS.x; x <= 1210; x += 64) {
       context.beginPath();
-      context.moveTo(x, 0);
-      context.lineTo(x, LOGICAL_HEIGHT);
+      context.moveTo(x, FLOOR_BOUNDS.y);
+      context.lineTo(x, 644);
       context.stroke();
     }
-    for (let y = 0; y <= LOGICAL_HEIGHT; y += 48) {
+    for (let y = FLOOR_BOUNDS.y; y <= 644; y += 64) {
       context.beginPath();
-      context.moveTo(0, y);
-      context.lineTo(LOGICAL_WIDTH, y);
+      context.moveTo(FLOOR_BOUNDS.x, y);
+      context.lineTo(1210, y);
       context.stroke();
     }
 
     const glow = context.createRadialGradient(
       LOGICAL_WIDTH / 2,
-      LOGICAL_HEIGHT / 2,
-      20,
+      360,
+      80,
       LOGICAL_WIDTH / 2,
-      LOGICAL_HEIGHT / 2,
-      510
+      360,
+      620
     );
-    glow.addColorStop(0, "rgba(48, 71, 79, 0.2)");
-    glow.addColorStop(1, "rgba(13, 19, 24, 0)");
+    glow.addColorStop(0, "rgba(111, 130, 126, 0.14)");
+    glow.addColorStop(1, "rgba(13, 19, 24, 0.18)");
     context.fillStyle = glow;
+    context.fillRect(
+      FLOOR_BOUNDS.x,
+      FLOOR_BOUNDS.y,
+      FLOOR_BOUNDS.width,
+      FLOOR_BOUNDS.height
+    );
+
+    context.fillStyle = "rgba(12, 18, 19, 0.14)";
+    for (let x = 88; x < 1200; x += 64) {
+      for (let y = 94; y < 630; y += 64) {
+        context.fillRect(x, y, 2, 2);
+      }
+    }
+    context.restore();
+
+    context.strokeStyle = "rgba(193, 205, 200, 0.4)";
+    context.lineWidth = 2;
+    context.strokeRect(
+      FLOOR_BOUNDS.x,
+      FLOOR_BOUNDS.y,
+      FLOOR_BOUNDS.width,
+      FLOOR_BOUNDS.height
+    );
+  }
+
+  function drawHazardStripe(x, y, width, height, stripeWidth) {
+    context.save();
+    context.beginPath();
+    context.rect(x, y, width, height);
+    context.clip();
+    context.fillStyle = "#d39a2e";
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = "rgba(22, 27, 28, 0.9)";
+    context.lineWidth = stripeWidth;
+    for (let offset = -height; offset < width + height; offset += stripeWidth * 2) {
+      context.beginPath();
+      context.moveTo(x + offset, y + height);
+      context.lineTo(x + offset + height, y);
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawWall(x, y, width, height, horizontal) {
+    const gradient = context.createLinearGradient(
+      horizontal ? 0 : x,
+      horizontal ? y : 0,
+      horizontal ? 0 : x + width,
+      horizontal ? y + height : 0
+    );
+    gradient.addColorStop(0, "#596267");
+    gradient.addColorStop(0.45, "#3d474c");
+    gradient.addColorStop(1, "#252e33");
+    context.fillStyle = gradient;
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = "rgba(190, 202, 202, 0.22)";
+    context.lineWidth = 2;
+    context.strokeRect(x + 1, y + 1, width - 2, height - 2);
+
+    if (horizontal) {
+      context.fillStyle = "rgba(12, 17, 19, 0.26)";
+      context.fillRect(x, y + height - 10, width, 5);
+      for (let panelX = x + 24; panelX < x + width; panelX += 112) {
+        context.strokeStyle = "rgba(196, 205, 204, 0.12)";
+        context.lineWidth = 1;
+        context.strokeRect(panelX, y + 10, 96, Math.max(12, height - 25));
+      }
+    } else {
+      context.fillStyle = "rgba(12, 17, 19, 0.28)";
+      context.fillRect(x + width - 9, y, 5, height);
+      for (let panelY = y + 24; panelY < y + height; panelY += 112) {
+        context.strokeStyle = "rgba(196, 205, 204, 0.12)";
+        context.lineWidth = 1;
+        context.strokeRect(x + 9, panelY, Math.max(12, width - 24), 96);
+      }
+    }
+  }
+
+  function drawStaticObstacle(obstacle) {
+    const { x, y, width, height, type } = obstacle;
+    context.fillStyle = "rgba(5, 9, 10, 0.4)";
+    context.fillRect(x + 8, y + 10, width, height);
+
+    const body = context.createLinearGradient(x, y, x + width, y + height);
+    if (type === "column") {
+      body.addColorStop(0, "#576267");
+      body.addColorStop(1, "#303a3e");
+    } else if (type === "rack") {
+      body.addColorStop(0, "#465257");
+      body.addColorStop(1, "#293337");
+    } else {
+      body.addColorStop(0, "#596365");
+      body.addColorStop(1, "#343d40");
+    }
+
+    context.fillStyle = body;
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = "#758084";
+    context.lineWidth = 2;
+    context.strokeRect(x + 1, y + 1, width - 2, height - 2);
+    context.strokeStyle = "rgba(12, 18, 20, 0.72)";
+    context.lineWidth = 3;
+    context.strokeRect(x + 6, y + 6, width - 12, height - 12);
+
+    if (type === "column") {
+      drawHazardStripe(x + 7, y + 7, width - 14, 11, 5);
+      context.fillStyle = "#20292d";
+      context.fillRect(x + 13, y + 25, width - 26, height - 38);
+      context.fillStyle = "rgba(171, 183, 181, 0.48)";
+      context.fillRect(x + 18, y + 31, 4, height - 50);
+      context.fillRect(x + width - 22, y + 31, 4, height - 50);
+    } else if (type === "rack") {
+      const shelfCount = Math.max(2, Math.floor(width / 52));
+      context.fillStyle = "#1c262a";
+      context.fillRect(x + 10, y + 12, width - 20, height - 24);
+      context.fillStyle = "#6e7a7c";
+      context.fillRect(x + 10, y + height * 0.48, width - 20, 5);
+      context.fillRect(x + 10, y + height - 18, width - 20, 5);
+      for (let index = 0; index < shelfCount; index += 1) {
+        const shelfX = x + 17 + index * ((width - 34) / shelfCount);
+        context.fillStyle = index % 2 === 0 ? "#a77731" : "#53656a";
+        context.fillRect(shelfX, y + 20, 13, height - 45);
+        context.fillStyle = "rgba(224, 231, 222, 0.22)";
+        context.fillRect(shelfX + 2, y + 22, 2, height - 49);
+      }
+    } else {
+      context.strokeStyle = "rgba(194, 203, 198, 0.52)";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(x + 13, y + 13);
+      context.lineTo(x + width - 13, y + height - 13);
+      context.moveTo(x + width - 13, y + 13);
+      context.lineTo(x + 13, y + height - 13);
+      context.stroke();
+      context.fillStyle = "rgba(18, 25, 27, 0.42)";
+      context.fillRect(x + width * 0.36, y + 9, width * 0.28, height - 18);
+      context.strokeStyle = "rgba(207, 214, 208, 0.28)";
+      context.lineWidth = 1;
+      context.strokeRect(x + width * 0.36, y + 9, width * 0.28, height - 18);
+    }
+
+    context.fillStyle = "#aab5b4";
+    for (const [boltX, boltY] of [
+      [x + 8, y + 8],
+      [x + width - 8, y + 8],
+      [x + 8, y + height - 8],
+      [x + width - 8, y + height - 8],
+    ]) {
+      context.beginPath();
+      context.arc(boltX, boltY, 2, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function drawAisleMarkings() {
+    context.save();
+    context.setLineDash([18, 14]);
+    context.strokeStyle = "rgba(230, 177, 69, 0.48)";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(392, 260);
+    context.lineTo(392, 530);
+    context.moveTo(888, 260);
+    context.lineTo(888, 530);
+    context.stroke();
+    context.restore();
+
+    context.fillStyle = "rgba(207, 218, 210, 0.36)";
+    context.font = "700 10px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.16em";
+    context.textAlign = "center";
+    context.fillText("SERVICE AISLE", 640, 310);
+    context.strokeStyle = "rgba(207, 218, 210, 0.25)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(540, 322);
+    context.lineTo(740, 322);
+    context.stroke();
+  }
+
+  function drawFactoryEnvironment() {
+    const background = context.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+    background.addColorStop(0, "#182126");
+    background.addColorStop(1, "#0e1519");
+    context.fillStyle = background;
     context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    context.textAlign = "center";
-    context.fillStyle = "#ffb52e";
-    context.font = "700 14px Segoe UI, Arial, sans-serif";
-    context.letterSpacing = "0.24em";
-    context.fillText("INDUSTRIAL REPAIR SIMULATION", LOGICAL_WIDTH / 2, 315);
+    drawFloor();
+    drawWall(38, 35, 1204, 42, true);
+    drawWall(38, 643, 1204, 42, true);
+    drawWall(38, 77, 32, 566, false);
+    drawWall(1210, 77, 32, 566, false);
 
-    context.fillStyle = "#e7ecee";
-    context.font = "800 54px Segoe UI, Arial, sans-serif";
-    context.letterSpacing = "0.08em";
-    context.fillText("SHIFT PROTOCOL", LOGICAL_WIDTH / 2, 378);
+    drawHazardStripe(586, 644, 108, 8, 8);
+    drawHazardStripe(62, 315, 8, 104, 8);
+    drawHazardStripe(1210, 315, 8, 104, 8);
 
-    context.fillStyle = "#9aa7ad";
-    context.font = "500 15px Segoe UI, Arial, sans-serif";
-    context.letterSpacing = "0.04em";
-    context.fillText("GAME SYSTEMS INITIALIZED", LOGICAL_WIDTH / 2, 418);
+    drawAisleMarkings();
+    for (const obstacle of STATIC_OBSTACLES) {
+      drawStaticObstacle(obstacle);
+    }
 
-    context.fillStyle = "#66747b";
-    context.font = "600 11px Segoe UI, Arial, sans-serif";
-    context.letterSpacing = "0.16em";
-    context.fillText("PROJECT FOUNDATION  /  PHASE 01", LOGICAL_WIDTH / 2, 664);
+    context.fillStyle = "rgba(218, 226, 218, 0.42)";
+    context.font = "600 9px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.14em";
+    context.textAlign = "left";
+    context.fillText("FIXED STRUCTURES  /  KEEP CLEAR", 88, 625);
+    context.textAlign = "right";
+    context.fillText("FLOOR ZONE 01", 1192, 625);
   }
 
   function resizeCanvas() {
@@ -81,7 +300,7 @@
       0,
       0
     );
-    drawFoundation();
+    drawFactoryEnvironment();
   }
 
   const resizeObserver = new ResizeObserver(resizeCanvas);
