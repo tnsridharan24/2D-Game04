@@ -46,6 +46,7 @@
       workers: [
         {
           id: "aisle-worker",
+          pattern: "bounce",
           x: 560,
           y: 340,
           radius: 12,
@@ -54,9 +55,12 @@
           minimum: 280,
           maximum: 600,
           direction: 1,
+          facingX: 1,
+          facingY: 0,
         },
         {
           id: "inspection-worker",
+          pattern: "bounce",
           x: 970,
           y: 282,
           radius: 12,
@@ -65,6 +69,8 @@
           minimum: 264,
           maximum: 326,
           direction: 1,
+          facingX: 0,
+          facingY: 1,
         },
       ],
       hazards: [],
@@ -108,17 +114,24 @@
       workers: [
         {
           id: "crossbay-worker",
-          x: 510,
-          y: 340,
+          pattern: "waypoint-loop",
+          x: 500,
+          y: 260,
           radius: 12,
-          speed: 54,
-          axis: "x",
-          minimum: 300,
-          maximum: 600,
-          direction: 1,
+          speed: 76,
+          waypointIndex: 1,
+          facingX: 1,
+          facingY: 0,
+          waypoints: [
+            { x: 500, y: 260 },
+            { x: 570, y: 260 },
+            { x: 570, y: 370 },
+            { x: 500, y: 370 },
+          ],
         },
         {
           id: "east-worker",
+          pattern: "pause-patrol",
           x: 970,
           y: 282,
           radius: 12,
@@ -127,6 +140,10 @@
           minimum: 264,
           maximum: 326,
           direction: 1,
+          pauseDuration: 0.55,
+          pauseRemaining: 0,
+          facingX: 0,
+          facingY: 1,
         },
       ],
       hazards: [
@@ -154,11 +171,6 @@
   let WORKERS = LEVEL_CONFIGS[1].workers.map((worker) => ({
     ...worker,
     walkingTime: 0,
-  }));
-  let WORKER_STARTS = WORKERS.map((worker) => ({
-    x: worker.x,
-    y: worker.y,
-    direction: worker.direction,
   }));
   let HAZARDS = [];
   let COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
@@ -448,7 +460,14 @@
     context.lineWidth = 2;
     for (const worker of WORKERS) {
       context.beginPath();
-      if (worker.axis === "x") {
+      if (worker.pattern === "waypoint-loop") {
+        const [firstWaypoint, ...remainingWaypoints] = worker.waypoints;
+        context.moveTo(firstWaypoint.x, firstWaypoint.y);
+        for (const waypoint of remainingWaypoints) {
+          context.lineTo(waypoint.x, waypoint.y);
+        }
+        context.closePath();
+      } else if (worker.axis === "x") {
         context.moveTo(worker.minimum, worker.y);
         context.lineTo(worker.maximum, worker.y);
       } else {
@@ -463,17 +482,20 @@
     context.font = "700 9px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
     context.textAlign = "left";
-    context.fillText("PATROL A", 145, WORKERS[0].y - 16);
+    if (WORKERS[0].pattern === "waypoint-loop") {
+      context.fillText(
+        "LOOP PATROL",
+        WORKERS[0].waypoints[0].x,
+        WORKERS[0].waypoints[0].y - 14
+      );
+    } else {
+      context.fillText("PATROL A", 145, WORKERS[0].y - 16);
+    }
     context.fillText("PATROL B", 984, WORKERS[1].minimum + 11);
   }
 
   function drawWorker(worker) {
-    const facingAngle =
-      worker.axis === "x"
-        ? (worker.direction > 0 ? Math.PI : -Math.PI) / 2
-        : worker.direction > 0
-          ? Math.PI
-          : 0;
+    const facingAngle = Math.atan2(worker.facingY, worker.facingX) + Math.PI / 2;
     const stride = Math.sin(worker.walkingTime * 13) * 1.5;
 
     context.save();
@@ -929,40 +951,133 @@
     return true;
   }
 
+  function workerPathIntersectsPlayer(x1, y1, x2, y2, workerRadius) {
+    const pathX = x2 - x1;
+    const pathY = y2 - y1;
+    const pathLengthSquared = pathX * pathX + pathY * pathY;
+    const progress =
+      pathLengthSquared === 0
+        ? 0
+        : Math.max(
+            0,
+            Math.min(
+              1,
+              ((player.x - x1) * pathX + (player.y - y1) * pathY) /
+                pathLengthSquared
+            )
+          );
+    const closestX = x1 + progress * pathX;
+    const closestY = y1 + progress * pathY;
+    const distanceX = player.x - closestX;
+    const distanceY = player.y - closestY;
+    const combinedRadius = PLAYER_RADIUS + workerRadius;
+    return (
+      distanceX * distanceX + distanceY * distanceY <
+      combinedRadius * combinedRadius
+    );
+  }
+
+  function updateWorkerFacing(worker) {
+    worker.facingX = worker.axis === "x" ? worker.direction : 0;
+    worker.facingY = worker.axis === "y" ? worker.direction : 0;
+  }
+
+  function updateWaypointWorker(worker, deltaSeconds) {
+    const target = worker.waypoints[worker.waypointIndex];
+    const differenceX = target.x - worker.x;
+    const differenceY = target.y - worker.y;
+    const distance = Math.hypot(differenceX, differenceY);
+    if (distance === 0) {
+      worker.waypointIndex =
+        (worker.waypointIndex + 1) % worker.waypoints.length;
+      return;
+    }
+
+    const movementX = differenceX / distance;
+    const movementY = differenceY / distance;
+    const step = Math.min(worker.speed * deltaSeconds, distance);
+    const nextX = worker.x + movementX * step;
+    const nextY = worker.y + movementY * step;
+    if (
+      workerPathIntersectsPlayer(
+        worker.x,
+        worker.y,
+        nextX,
+        nextY,
+        worker.radius
+      )
+    ) {
+      workerContactTime = 0.7;
+      return;
+    }
+
+    worker.x = nextX;
+    worker.y = nextY;
+    worker.facingX = movementX;
+    worker.facingY = movementY;
+    worker.walkingTime += deltaSeconds;
+    if (step === distance) {
+      worker.waypointIndex =
+        (worker.waypointIndex + 1) % worker.waypoints.length;
+    }
+  }
+
+  function updateLinearWorker(worker, deltaSeconds) {
+    if (worker.pauseRemaining > 0) {
+      worker.pauseRemaining = Math.max(
+        0,
+        worker.pauseRemaining - deltaSeconds
+      );
+      return;
+    }
+
+    const nextX =
+      worker.axis === "x"
+        ? worker.x + worker.direction * worker.speed * deltaSeconds
+        : worker.x;
+    const nextY =
+      worker.axis === "y"
+        ? worker.y + worker.direction * worker.speed * deltaSeconds
+        : worker.y;
+    const nextPosition = worker.axis === "x" ? nextX : nextY;
+    if (nextPosition < worker.minimum || nextPosition > worker.maximum) {
+      worker.direction *= -1;
+      worker.pauseRemaining = worker.pauseDuration || 0;
+      updateWorkerFacing(worker);
+      return;
+    }
+
+    if (
+      workerPathIntersectsPlayer(
+        worker.x,
+        worker.y,
+        nextX,
+        nextY,
+        worker.radius
+      )
+    ) {
+      worker.direction *= -1;
+      worker.pauseRemaining = worker.pauseDuration || 0;
+      updateWorkerFacing(worker);
+      workerContactTime = 0.7;
+      return;
+    }
+
+    worker.x = nextX;
+    worker.y = nextY;
+    worker.walkingTime += deltaSeconds;
+    updateWorkerFacing(worker);
+  }
+
   function updateWorkers(deltaSeconds) {
     workerContactTime = Math.max(0, workerContactTime - deltaSeconds);
 
     for (const worker of WORKERS) {
-      const nextX =
-        worker.axis === "x"
-          ? worker.x + worker.direction * worker.speed * deltaSeconds
-          : worker.x;
-      const nextY =
-        worker.axis === "y"
-          ? worker.y + worker.direction * worker.speed * deltaSeconds
-          : worker.y;
-      const nextPosition = worker.axis === "x" ? nextX : nextY;
-
-      if (nextPosition < worker.minimum || nextPosition > worker.maximum) {
-        worker.direction *= -1;
-        continue;
+      if (worker.pattern === "waypoint-loop") {
+        updateWaypointWorker(worker, deltaSeconds);
+      } else {
+        updateLinearWorker(worker, deltaSeconds);
       }
-
-      const distanceX = player.x - nextX;
-      const distanceY = player.y - nextY;
-      const combinedRadius = PLAYER_RADIUS + worker.radius;
-      if (
-        distanceX * distanceX + distanceY * distanceY <
-        combinedRadius * combinedRadius
-      ) {
-        worker.direction *= -1;
-        workerContactTime = 0.7;
-        continue;
-      }
-
-      worker.x = nextX;
-      worker.y = nextY;
-      worker.walkingTime += deltaSeconds;
     }
   }
 
@@ -1033,7 +1148,7 @@
     }
     if (!levelComplete && MACHINES.every((target) => target.repaired)) {
       levelComplete = true;
-      levelLabel.textContent = `BUILD 08.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 09.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -1193,11 +1308,6 @@
       ...worker,
       walkingTime: 0,
     }));
-    WORKER_STARTS = WORKERS.map((worker) => ({
-      x: worker.x,
-      y: worker.y,
-      direction: worker.direction,
-    }));
     HAZARDS = config.hazards.map((hazard) => ({ ...hazard }));
     COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
 
@@ -1211,7 +1321,7 @@
     hazardContactTime = 0;
     levelComplete = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 08.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 09.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
