@@ -431,6 +431,174 @@
         },
       ],
     },
+    5: {
+      name: "FINAL FACTORY",
+      spawn: { x: 640, y: 360 },
+      timeLimitSeconds: 150,
+      playerHealth: 3,
+      startingRepairKits: 2,
+      maximumRepairKits: 4,
+      supplies: [
+        { id: "west-repair-cache", x: 480, y: 365, amount: 1 },
+        { id: "east-repair-cache", x: 875, y: 365, amount: 1 },
+      ],
+      obstacles: [
+        { x: 140, y: 150, width: 130, height: 75, type: "rack" },
+        { x: 360, y: 145, width: 62, height: 105, type: "column" },
+        { x: 560, y: 150, width: 110, height: 80, type: "crate" },
+        { x: 760, y: 145, width: 145, height: 75, type: "rack" },
+        { x: 1010, y: 145, width: 64, height: 105, type: "column" },
+        { x: 110, y: 405, width: 120, height: 90, type: "crate" },
+        { x: 300, y: 410, width: 155, height: 80, type: "rack" },
+        { x: 545, y: 410, width: 75, height: 105, type: "column" },
+        { x: 745, y: 400, width: 155, height: 85, type: "rack" },
+        { x: 1040, y: 405, width: 120, height: 92, type: "crate" },
+        { x: 250, y: 555, width: 140, height: 55, type: "crate" },
+        { x: 480, y: 555, width: 140, height: 55, type: "crate" },
+        { x: 720, y: 555, width: 140, height: 55, type: "crate" },
+        { x: 930, y: 555, width: 140, height: 55, type: "crate" },
+      ],
+      machines: [
+        {
+          id: "final-cooling-manifold",
+          shortLabel: "C-01",
+          name: "COOLING MANIFOLD",
+          priority: "HIGH",
+          x: 145,
+          y: 265,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "final-turbine-control",
+          shortLabel: "T-02",
+          name: "TURBINE CONTROL",
+          priority: "STANDARD",
+          x: 420,
+          y: 260,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "final-reactor-core",
+          shortLabel: "R-03",
+          name: "REACTOR CORE",
+          priority: "CRITICAL",
+          failureDelaySeconds: 45,
+          surgeAlertText: "CORE SURGE  /  REPAIR PAUSED",
+          recoveryAlertText: "CORE PRESSURE STABLE",
+          x: 760,
+          y: 255,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "final-grid-relay",
+          shortLabel: "G-04",
+          name: "GRID RELAY",
+          priority: "HIGH",
+          x: 1055,
+          y: 265,
+          width: 82,
+          height: 70,
+        },
+      ],
+      workers: [
+        {
+          id: "final-west-loop",
+          pattern: "waypoint-loop",
+          x: 280,
+          y: 270,
+          radius: 12,
+          speed: 100,
+          waypointIndex: 1,
+          facingX: 1,
+          facingY: 0,
+          waypoints: [
+            { x: 280, y: 270 },
+            { x: 350, y: 270 },
+            { x: 350, y: 360 },
+            { x: 280, y: 360 },
+          ],
+        },
+        {
+          id: "final-reactor-patrol",
+          pattern: "pause-patrol",
+          x: 700,
+          y: 260,
+          radius: 12,
+          speed: 96,
+          axis: "y",
+          minimum: 250,
+          maximum: 370,
+          direction: 1,
+          pauseDuration: 0.15,
+          pauseRemaining: 0,
+          facingX: 0,
+          facingY: 1,
+        },
+        {
+          id: "final-east-patrol",
+          pattern: "pause-patrol",
+          x: 930,
+          y: 350,
+          radius: 12,
+          speed: 102,
+          axis: "x",
+          minimum: 930,
+          maximum: 1005,
+          direction: -1,
+          pauseDuration: 0.15,
+          pauseRemaining: 0,
+          facingX: -1,
+          facingY: 0,
+        },
+      ],
+      hazards: [
+        {
+          id: "final-crane-sweep",
+          type: "crane",
+          label: "CRANE SWEEP",
+          axis: "x",
+          x: 420,
+          y: 520,
+          width: 78,
+          height: 26,
+          speed: 162,
+          minimum: 380,
+          maximum: 850,
+          direction: 1,
+        },
+        {
+          id: "reactor-piston",
+          type: "piston",
+          label: "REACTOR PISTON",
+          axis: "y",
+          x: 550,
+          y: 300,
+          width: 44,
+          height: 62,
+          speed: 112,
+          minimum: 250,
+          maximum: 370,
+          direction: 1,
+        },
+        {
+          id: "final-transfer-pallet",
+          type: "moving-pallet",
+          label: "TRANSFER PALLET",
+          axis: "x",
+          x: 910,
+          y: 520,
+          width: 74,
+          height: 38,
+          speed: 132,
+          minimum: 880,
+          maximum: 1040,
+          direction: 1,
+        },
+      ],
+    },
   };
   let currentLevel = 1;
   let STATIC_OBSTACLES = LEVEL_CONFIGS[1].obstacles;
@@ -464,6 +632,8 @@
   const PLAYER_SPEED = 220;
   const REPAIR_INTERACTION_RANGE = 74;
   const REPAIR_DURATION_SECONDS = 3;
+  const REPAIR_KIT_LEVELS = new Set([3, 5]);
+  const SURVIVAL_LEVELS = new Set([4, 5]);
   const PRECISION_CYCLE_SECONDS = 1.8;
   const PRECISION_PERFECT_TOLERANCE = 0.055;
   const PRECISION_GOOD_TOLERANCE = 0.17;
@@ -732,13 +902,20 @@
       }
       context.moveTo(285, 382);
       context.lineTo(995, 382);
-    } else {
+    } else if (currentLevel === 4) {
       for (const aisleX of [300, 505, 775, 980]) {
         context.moveTo(aisleX, 250);
         context.lineTo(aisleX, 520);
       }
       context.moveTo(300, 382);
       context.lineTo(980, 382);
+    } else {
+      for (const aisleX of [280, 500, 780, 1000]) {
+        context.moveTo(aisleX, 245);
+        context.lineTo(aisleX, 530);
+      }
+      context.moveTo(280, 375);
+      context.lineTo(1000, 375);
     }
     context.stroke();
     context.restore();
@@ -754,7 +931,9 @@
           ? "CROSS-BAY WALKWAY"
           : currentLevel === 3
             ? "ASSEMBLY TRANSIT"
-            : "EMERGENCY ROUTE",
+            : currentLevel === 4
+              ? "EMERGENCY ROUTE"
+              : "CROSS-PLANT ROUTE",
       640,
       currentLevel === 1 ? 310 : currentLevel === 2 ? 368 : 376
     );
@@ -1098,7 +1277,8 @@
     const panelX = 356;
     const panelY = MACHINES.length > 2 ? 76 : 85;
     const panelWidth = 568;
-    const panelHeight = MACHINES.length > 2 ? 72 : 57;
+    const panelHeight =
+      MACHINES.length > 3 ? 86 : MACHINES.length > 2 ? 72 : 57;
     const rowSpacing = MACHINES.length > 2 ? 14 : 17;
 
     context.fillStyle = "rgba(11, 18, 21, 0.9)";
@@ -1124,15 +1304,19 @@
       panelY + 14
     );
     context.textAlign = "center";
-    context.fillStyle = currentLevel === 4 ? "#ffcf70" : "#62c9d2";
+    context.fillStyle = SURVIVAL_LEVELS.has(currentLevel)
+      ? "#ffcf70"
+      : "#62c9d2";
     context.font = "700 9px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.06em";
     context.fillText(
-      currentLevel === 3
-        ? `SCORE ${SCORE}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}`
-        : currentLevel === 4
-          ? `TIME ${formatEmergencyTime()}  /  HP ${PLAYER_HEALTH}/${MAX_PLAYER_HEALTH}  /  SCORE ${SCORE}`
-          : `SCORE ${SCORE}`,
+      currentLevel === 5
+        ? `TIME ${formatEmergencyTime()}  /  HP ${PLAYER_HEALTH}/${MAX_PLAYER_HEALTH}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}  /  SCORE ${SCORE}`
+        : REPAIR_KIT_LEVELS.has(currentLevel)
+          ? `SCORE ${SCORE}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}`
+          : SURVIVAL_LEVELS.has(currentLevel)
+            ? `TIME ${formatEmergencyTime()}  /  HP ${PLAYER_HEALTH}/${MAX_PLAYER_HEALTH}  /  SCORE ${SCORE}`
+            : `SCORE ${SCORE}`,
       panelX + panelWidth / 2,
       panelY + 14
     );
@@ -1194,10 +1378,10 @@
         ? "#62c9d2"
         : machine.temporarilyFailed
           ? "#f08070"
-          : currentLevel === 4 && machine.failureDelaySeconds
+          : SURVIVAL_LEVELS.has(currentLevel) && machine.failureDelaySeconds
             ? "#ffcf70"
             : isNearby
-              ? currentLevel === 3 &&
+              ? REPAIR_KIT_LEVELS.has(currentLevel) &&
                 !machine.repairStarted &&
                 REPAIR_KITS === 0
                 ? "#f08070"
@@ -1212,14 +1396,14 @@
           ? "REPAIRED"
           : machine.temporarilyFailed
             ? `SURGE ${Math.ceil(machine.temporaryFailureRemaining)}s`
-            : currentLevel === 4 && machine.failureDelaySeconds
+            : SURVIVAL_LEVELS.has(currentLevel) && machine.failureDelaySeconds
               ? `CRITICAL ${Math.ceil(machine.failureCountdown)}s`
               : isNearby
                 ? currentLevel === 2
                   ? machine.feedbackTime > 0
                     ? machine.lastFeedback
                     : "TAP E"
-                  : currentLevel === 3 &&
+                  : REPAIR_KIT_LEVELS.has(currentLevel) &&
                     !machine.repairStarted &&
                     REPAIR_KITS === 0
                     ? "NO KIT"
@@ -1425,7 +1609,9 @@
           ? "GENERATOR HALL / ZONE 02"
           : currentLevel === 3
             ? "ASSEMBLY ANNEX / ZONE 03"
-            : "EMERGENCY BAY / ZONE 04",
+            : currentLevel === 4
+              ? "EMERGENCY BAY / ZONE 04"
+              : "FINAL FACTORY / ZONE 05",
       1192,
       625
     );
@@ -1603,7 +1789,7 @@
 
   function applyEmergencyDamage() {
     if (
-      currentLevel !== 4 ||
+      !SURVIVAL_LEVELS.has(currentLevel) ||
       gameOver ||
       PLAYER_DAMAGE_COOLDOWN > 0
     ) {
@@ -1616,12 +1802,12 @@
     if (PLAYER_HEALTH === 0) {
       gameOver = true;
       gameOverReason = "OPERATOR HEALTH DEPLETED";
-      levelLabel.textContent = `BUILD 16.00  /  LEVEL 04 FAILED`;
+      levelLabel.textContent = `BUILD 17.00  /  LEVEL 0${currentLevel} FAILED`;
     }
   }
 
   function updateEmergencySystem(deltaSeconds) {
-    if (currentLevel !== 4) {
+    if (!SURVIVAL_LEVELS.has(currentLevel)) {
       return;
     }
 
@@ -1637,7 +1823,7 @@
     if (EMERGENCY_TIME_REMAINING === 0) {
       gameOver = true;
       gameOverReason = "EMERGENCY COUNTDOWN EXPIRED";
-      levelLabel.textContent = `BUILD 16.00  /  LEVEL 04 FAILED`;
+      levelLabel.textContent = `BUILD 17.00  /  LEVEL 0${currentLevel} FAILED`;
       return;
     }
 
@@ -1649,7 +1835,9 @@
         );
         if (machine.temporaryFailureRemaining === 0) {
           machine.temporarilyFailed = false;
-          triggerEmergencyAlert("BOILER PRESSURE STABLE");
+          triggerEmergencyAlert(
+            machine.recoveryAlertText || "BOILER PRESSURE STABLE"
+          );
         }
         continue;
       }
@@ -1668,7 +1856,9 @@
           machine.temporarilyFailed = true;
           machine.temporaryFailureRemaining = 7;
           machine.repairProgress = Math.max(0, machine.repairProgress - 0.25);
-          triggerEmergencyAlert("BOILER SURGE  /  REPAIR PAUSED");
+          triggerEmergencyAlert(
+            machine.surgeAlertText || "BOILER SURGE  /  REPAIR PAUSED"
+          );
         }
       }
     }
@@ -1809,7 +1999,7 @@
   }
 
   function collectRepairSupplies() {
-    if (currentLevel !== 3) {
+    if (!REPAIR_KIT_LEVELS.has(currentLevel)) {
       return;
     }
 
@@ -1890,7 +2080,7 @@
       heldKeys.has("e") &&
       !machine.repaired
     ) {
-      if (currentLevel === 3 && !machine.repairStarted) {
+      if (REPAIR_KIT_LEVELS.has(currentLevel) && !machine.repairStarted) {
         if (REPAIR_KITS === 0) {
           resourceFeedbackText = "NO REPAIR KITS";
           resourceFeedbackTime = 0.2;
@@ -1901,7 +2091,7 @@
           resourceFeedbackTime = 0.8;
         }
       }
-      if (currentLevel !== 3 || machine.repairStarted) {
+      if (!REPAIR_KIT_LEVELS.has(currentLevel) || machine.repairStarted) {
         const wasRepaired = machine.repaired;
         machine.repairProgress = Math.min(
           1,
@@ -1918,16 +2108,17 @@
       !levelComplete &&
       MACHINES.every((target) => target.repaired)
     ) {
-      if (currentLevel === 3) {
+      if (REPAIR_KIT_LEVELS.has(currentLevel)) {
         SCORE += REPAIR_KITS * 25;
-      } else if (currentLevel === 4) {
+      }
+      if (SURVIVAL_LEVELS.has(currentLevel)) {
         const timeBonus = Math.floor(EMERGENCY_TIME_REMAINING) * 5;
         const healthBonus = PLAYER_HEALTH * 100;
         EMERGENCY_COMPLETION_BONUS = timeBonus + healthBonus;
         SCORE += EMERGENCY_COMPLETION_BONUS;
       }
       levelComplete = true;
-      levelLabel.textContent = `BUILD 16.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 17.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -2050,7 +2241,9 @@
           ? "CROSS-BAY BRIEFING  /  LEVEL 02"
           : currentLevel === 3
             ? "ASSEMBLY BRIEFING  /  LEVEL 03"
-            : "EMERGENCY BRIEFING  /  LEVEL 04",
+            : currentLevel === 4
+              ? "EMERGENCY BRIEFING  /  LEVEL 04"
+              : "FINAL CRISIS BRIEFING  /  LEVEL 05",
       panelX + 10,
       panelY + 15
     );
@@ -2064,7 +2257,9 @@
           ? "Tap E in the cyan timing zone. Misses reduce repair progress."
           : currentLevel === 3
             ? "Each repair uses a kit. Collect spare crates to replenish and score."
-            : "Boiler first. Surges pause repairs; time and HP add score.",
+            : currentLevel === 4
+              ? "Boiler first. Surges pause repairs; time and HP add score."
+              : "Four repairs. Start with two kits; find caches and dodge hazards.",
       panelX + 10,
       panelY + 34
     );
@@ -2110,7 +2305,9 @@
           ? "Both cross-bay repair targets have been restored."
           : currentLevel === 3
             ? "All three assembly line systems are back online."
-            : "Boiler, coolant and power systems restored.",
+            : currentLevel === 4
+              ? "Boiler, coolant and power systems restored."
+              : "All four final factory systems are back online.",
       LOGICAL_WIDTH / 2,
       panelY + 137
     );
@@ -2118,11 +2315,13 @@
     context.font = "700 11px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.08em";
     context.fillText(
-      currentLevel === 3
-        ? `FINAL SCORE ${SCORE}  /  KITS LEFT ${REPAIR_KITS}`
+      currentLevel === 5
+        ? `SCORE ${SCORE}  /  BONUS +${EMERGENCY_COMPLETION_BONUS}  /  ${formatEmergencyTime()} LEFT  /  HP ${PLAYER_HEALTH}  /  KITS ${REPAIR_KITS}`
         : currentLevel === 4
           ? `FINAL SCORE ${SCORE}  /  BONUS +${EMERGENCY_COMPLETION_BONUS}  /  ${formatEmergencyTime()} LEFT  /  HP ${PLAYER_HEALTH}`
-          : `FINAL SCORE ${SCORE}`,
+          : REPAIR_KIT_LEVELS.has(currentLevel)
+            ? `FINAL SCORE ${SCORE}  /  KITS LEFT ${REPAIR_KITS}`
+            : `FINAL SCORE ${SCORE}`,
       LOGICAL_WIDTH / 2,
       panelY + 164
     );
@@ -2150,7 +2349,9 @@
           ? "PRESS N FOR LEVEL 03  /  R TO REPLAY"
           : currentLevel === 3
             ? "PRESS N FOR LEVEL 04  /  R TO REPLAY"
-            : "PRESS R TO REPLAY LEVEL 04",
+            : currentLevel === 4
+              ? "PRESS N FOR LEVEL 05  /  R TO REPLAY"
+              : "PRESS R TO REPLAY LEVEL 05",
       LOGICAL_WIDTH / 2,
       panelY + (currentLevel === 2 ? 202 : 188)
     );
@@ -2177,7 +2378,11 @@
     context.fillStyle = "#ff9b8d";
     context.font = "700 14px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.2em";
-    context.fillText("LEVEL 04  /  FAILED", LOGICAL_WIDTH / 2, panelY + 45);
+    context.fillText(
+      `LEVEL 0${currentLevel}  /  FAILED`,
+      LOGICAL_WIDTH / 2,
+      panelY + 45
+    );
     context.fillStyle = "#edf1ef";
     context.font = "800 34px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.06em";
@@ -2193,7 +2398,7 @@
     context.font = "700 12px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
     context.fillText(
-      "PRESS R TO RESTART LEVEL 04",
+      `PRESS R TO RESTART LEVEL 0${currentLevel}`,
       LOGICAL_WIDTH / 2,
       panelY + 188
     );
@@ -2273,7 +2478,7 @@
     levelComplete = false;
     gameOver = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 16.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 17.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
@@ -2298,7 +2503,7 @@
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (levelComplete && key === "n" && currentLevel < 4) {
+    if (levelComplete && key === "n" && currentLevel < 5) {
       event.preventDefault();
       loadLevel(currentLevel + 1);
       return;
