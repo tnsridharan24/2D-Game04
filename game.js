@@ -19,8 +19,22 @@
     { x: 438, y: 548, width: 142, height: 58, type: "crate" },
     { x: 786, y: 548, width: 142, height: 58, type: "crate" },
   ];
+  const MACHINES = [
+    {
+      id: "press-01",
+      x: 690,
+      y: 300,
+      width: 82,
+      height: 70,
+      repairProgress: 0,
+      repaired: false,
+    },
+  ];
+  const COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
   const PLAYER_RADIUS = 15;
   const PLAYER_SPEED = 220;
+  const REPAIR_INTERACTION_RANGE = 74;
+  const REPAIR_DURATION_SECONDS = 3;
   const MOVEMENT_KEYS = new Set([
     "arrowup",
     "arrowdown",
@@ -275,6 +289,148 @@
     context.stroke();
   }
 
+  function drawRepairMachine(machine) {
+    const centerX = machine.x + machine.width / 2;
+    const centerY = machine.y + machine.height / 2;
+    const nearby = getNearbyMachine() === machine;
+    const statusColor = machine.repaired ? "#62c9d2" : "#f05e52";
+
+    if (nearby && !machine.repaired) {
+      context.save();
+      context.setLineDash([5, 7]);
+      context.strokeStyle = "rgba(255, 181, 46, 0.68)";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(centerX, centerY, REPAIR_INTERACTION_RANGE, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    }
+
+    context.fillStyle = "rgba(5, 9, 10, 0.5)";
+    context.fillRect(machine.x + 8, machine.y + 10, machine.width, machine.height);
+
+    const housing = context.createLinearGradient(
+      machine.x,
+      machine.y,
+      machine.x + machine.width,
+      machine.y + machine.height
+    );
+    housing.addColorStop(0, "#347184");
+    housing.addColorStop(0.5, "#245360");
+    housing.addColorStop(1, "#183640");
+    context.fillStyle = housing;
+    context.fillRect(machine.x, machine.y, machine.width, machine.height);
+    context.strokeStyle = "#83a3a6";
+    context.lineWidth = 2;
+    context.strokeRect(
+      machine.x + 1,
+      machine.y + 1,
+      machine.width - 2,
+      machine.height - 2
+    );
+
+    drawHazardStripe(machine.x + 5, machine.y + 5, machine.width - 10, 8, 4);
+    context.fillStyle = "#101c21";
+    context.fillRect(machine.x + 9, machine.y + 18, 40, 35);
+    context.strokeStyle = "rgba(166, 198, 197, 0.55)";
+    context.lineWidth = 1;
+    context.strokeRect(machine.x + 9, machine.y + 18, 40, 35);
+
+    context.fillStyle = machine.repaired ? "#13343a" : "#321f21";
+    context.fillRect(machine.x + 14, machine.y + 23, 30, 20);
+    context.fillStyle = statusColor;
+    context.beginPath();
+    context.arc(machine.x + 20, machine.y + 29, 3, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = machine.repaired ? "#a4e7e5" : "#ff9a85";
+    context.font = "700 10px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.textAlign = "left";
+    context.fillText(
+      machine.repaired ? "OK" : "FAULT",
+      machine.x + 25,
+      machine.y + 31
+    );
+
+    context.fillStyle = "#14262c";
+    context.fillRect(machine.x + 55, machine.y + 18, 18, 35);
+    context.fillStyle = "#9caeae";
+    for (let ventY = machine.y + 22; ventY < machine.y + 49; ventY += 6) {
+      context.fillRect(machine.x + 59, ventY, 10, 2);
+    }
+    context.fillStyle = "rgba(204, 224, 218, 0.62)";
+    context.font = "600 9px Segoe UI, Arial, sans-serif";
+    context.textAlign = "center";
+    context.fillText("P-01", centerX, machine.y + machine.height - 5);
+
+    context.fillStyle = statusColor;
+    context.beginPath();
+    context.arc(machine.x + machine.width - 8, machine.y + 8, 3, 0, Math.PI * 2);
+    context.fill();
+  }
+
+  function drawRepairHud() {
+    const machine = MACHINES[0];
+    const nearby = getNearbyMachine() === machine;
+    const panelX = 428;
+    const panelY = 91;
+    const panelWidth = 424;
+
+    context.fillStyle = "rgba(11, 18, 21, 0.9)";
+    context.fillRect(panelX, panelY, panelWidth, 43);
+    context.strokeStyle = "rgba(149, 171, 173, 0.42)";
+    context.lineWidth = 1;
+    context.strokeRect(panelX + 0.5, panelY + 0.5, panelWidth - 1, 42);
+    context.fillStyle = machine.repaired ? "#62c9d2" : "#ffb52e";
+    context.fillRect(panelX, panelY, 3, 43);
+
+    context.textAlign = "left";
+    context.fillStyle = "#dce4e3";
+    context.font = "700 16px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.12em";
+    context.fillText("PNEUMATIC PRESS  /  TARGET 01", panelX + 14, panelY + 15);
+
+    context.textAlign = "right";
+    context.fillStyle = machine.repaired
+      ? "#62c9d2"
+      : nearby
+        ? "#ffcf70"
+        : "#f08070";
+    context.font = "700 13px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.fillText(
+      machine.repaired
+        ? "REPAIRED"
+        : nearby
+          ? "HOLD E TO REPAIR"
+          : "FAULT  /  APPROACH",
+      panelX + panelWidth - 14,
+      panelY + 15
+    );
+
+    const progressX = panelX + 14;
+    const progressY = panelY + 25;
+    const progressWidth = panelWidth - 28;
+    context.fillStyle = "#263238";
+    context.fillRect(progressX, progressY, progressWidth, 8);
+    context.fillStyle = machine.repaired ? "#62c9d2" : "#ffb52e";
+    context.fillRect(
+      progressX,
+      progressY,
+      progressWidth * machine.repairProgress,
+      8
+    );
+    context.fillStyle = "#96a5a7";
+    context.font = "600 10px Segoe UI, Arial, sans-serif";
+    context.textAlign = "right";
+    context.letterSpacing = "0.08em";
+    context.fillText(
+      `${Math.round(machine.repairProgress * 100)}%`,
+      panelX + panelWidth - 14,
+      panelY + 39
+    );
+  }
+
   function drawFactoryEnvironment() {
     const background = context.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
     background.addColorStop(0, "#182126");
@@ -295,6 +451,9 @@
     drawAisleMarkings();
     for (const obstacle of STATIC_OBSTACLES) {
       drawStaticObstacle(obstacle);
+    }
+    for (const machine of MACHINES) {
+      drawRepairMachine(machine);
     }
 
     context.fillStyle = "rgba(218, 226, 218, 0.42)";
@@ -376,7 +535,7 @@
   }
 
   function intersectsStaticObstacle(x, y) {
-    return STATIC_OBSTACLES.some((obstacle) => {
+    return COLLISION_OBSTACLES.some((obstacle) => {
       const closestX = Math.max(
         obstacle.x,
         Math.min(x, obstacle.x + obstacle.width)
@@ -398,38 +557,62 @@
     const movement = getMovementVector();
     if (movement.x === 0 && movement.y === 0) {
       player.walkingTime = 0;
-      return;
+    } else {
+      player.facingX = movement.x;
+      player.facingY = movement.y;
+      player.walkingTime += deltaSeconds;
+      const nextX = Math.max(
+        FLOOR_BOUNDS.x + PLAYER_RADIUS,
+        Math.min(
+          FLOOR_BOUNDS.x + FLOOR_BOUNDS.width - PLAYER_RADIUS,
+          player.x + movement.x * PLAYER_SPEED * deltaSeconds
+        )
+      );
+      if (!intersectsStaticObstacle(nextX, player.y)) {
+        player.x = nextX;
+      }
+
+      const nextY = Math.max(
+        FLOOR_BOUNDS.y + PLAYER_RADIUS,
+        Math.min(
+          FLOOR_BOUNDS.y + FLOOR_BOUNDS.height - PLAYER_RADIUS,
+          player.y + movement.y * PLAYER_SPEED * deltaSeconds
+        )
+      );
+      if (!intersectsStaticObstacle(player.x, nextY)) {
+        player.y = nextY;
+      }
     }
 
-    player.facingX = movement.x;
-    player.facingY = movement.y;
-    player.walkingTime += deltaSeconds;
-    const nextX = Math.max(
-      FLOOR_BOUNDS.x + PLAYER_RADIUS,
-      Math.min(
-        FLOOR_BOUNDS.x + FLOOR_BOUNDS.width - PLAYER_RADIUS,
-        player.x + movement.x * PLAYER_SPEED * deltaSeconds
-      )
-    );
-    if (!intersectsStaticObstacle(nextX, player.y)) {
-      player.x = nextX;
+    const machine = getNearbyMachine();
+    if (machine && heldKeys.has("e") && !machine.repaired) {
+      machine.repairProgress = Math.min(
+        1,
+        machine.repairProgress + deltaSeconds / REPAIR_DURATION_SECONDS
+      );
+      machine.repaired = machine.repairProgress === 1;
     }
+  }
 
-    const nextY = Math.max(
-      FLOOR_BOUNDS.y + PLAYER_RADIUS,
-      Math.min(
-        FLOOR_BOUNDS.y + FLOOR_BOUNDS.height - PLAYER_RADIUS,
-        player.y + movement.y * PLAYER_SPEED * deltaSeconds
-      )
+  function getNearbyMachine() {
+    return (
+      MACHINES.find((machine) => {
+        if (machine.repaired) {
+          return false;
+        }
+        const machineCenterX = machine.x + machine.width / 2;
+        const machineCenterY = machine.y + machine.height / 2;
+        return (
+          Math.hypot(player.x - machineCenterX, player.y - machineCenterY) <=
+          REPAIR_INTERACTION_RANGE
+        );
+      }) ?? null
     );
-    if (!intersectsStaticObstacle(player.x, nextY)) {
-      player.y = nextY;
-    }
   }
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (MOVEMENT_KEYS.has(key)) {
+    if (MOVEMENT_KEYS.has(key) || key === "e") {
       event.preventDefault();
       heldKeys.add(key);
     }
@@ -443,6 +626,7 @@
     const deltaSeconds = Math.min((timestamp - previousTimestamp) / 1000, 0.05);
     updatePlayer(deltaSeconds);
     drawFactoryEnvironment();
+    drawRepairHud();
     drawPlayer();
     requestAnimationFrame((nextTimestamp) =>
       renderFrame(nextTimestamp, timestamp)
@@ -464,6 +648,7 @@
       0
     );
     drawFactoryEnvironment();
+    drawRepairHud();
     drawPlayer();
   }
 
