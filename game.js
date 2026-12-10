@@ -375,6 +375,25 @@
       : { x: horizontal / magnitude, y: vertical / magnitude };
   }
 
+  function intersectsStaticObstacle(x, y) {
+    return STATIC_OBSTACLES.some((obstacle) => {
+      const closestX = Math.max(
+        obstacle.x,
+        Math.min(x, obstacle.x + obstacle.width)
+      );
+      const closestY = Math.max(
+        obstacle.y,
+        Math.min(y, obstacle.y + obstacle.height)
+      );
+      const distanceX = x - closestX;
+      const distanceY = y - closestY;
+      return (
+        distanceX * distanceX + distanceY * distanceY <
+        PLAYER_RADIUS * PLAYER_RADIUS
+      );
+    });
+  }
+
   function updatePlayer(deltaSeconds) {
     const movement = getMovementVector();
     if (movement.x === 0 && movement.y === 0) {
@@ -385,20 +404,27 @@
     player.facingX = movement.x;
     player.facingY = movement.y;
     player.walkingTime += deltaSeconds;
-    player.x = Math.max(
+    const nextX = Math.max(
       FLOOR_BOUNDS.x + PLAYER_RADIUS,
       Math.min(
         FLOOR_BOUNDS.x + FLOOR_BOUNDS.width - PLAYER_RADIUS,
         player.x + movement.x * PLAYER_SPEED * deltaSeconds
       )
     );
-    player.y = Math.max(
+    if (!intersectsStaticObstacle(nextX, player.y)) {
+      player.x = nextX;
+    }
+
+    const nextY = Math.max(
       FLOOR_BOUNDS.y + PLAYER_RADIUS,
       Math.min(
         FLOOR_BOUNDS.y + FLOOR_BOUNDS.height - PLAYER_RADIUS,
         player.y + movement.y * PLAYER_SPEED * deltaSeconds
       )
     );
+    if (!intersectsStaticObstacle(player.x, nextY)) {
+      player.y = nextY;
+    }
   }
 
   function handleKeyDown(event) {
