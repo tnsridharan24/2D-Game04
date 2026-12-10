@@ -149,6 +149,9 @@
       hazards: [
         {
           id: "crane-sweeper",
+          type: "crane",
+          label: "CRANE SWEEP",
+          axis: "x",
           x: 480,
           y: 520,
           width: 58,
@@ -214,7 +217,7 @@
           x: 300,
           y: 260,
           radius: 12,
-          speed: 64,
+          speed: 82,
           waypointIndex: 1,
           facingX: 1,
           facingY: 0,
@@ -231,12 +234,12 @@
           x: 730,
           y: 270,
           radius: 12,
-          speed: 56,
+          speed: 70,
           axis: "y",
           minimum: 250,
           maximum: 350,
           direction: 1,
-          pauseDuration: 0.4,
+          pauseDuration: 0.25,
           pauseRemaining: 0,
           facingX: 0,
           facingY: 1,
@@ -247,18 +250,47 @@
           x: 940,
           y: 350,
           radius: 12,
-          speed: 58,
+          speed: 72,
           axis: "x",
           minimum: 940,
           maximum: 1015,
           direction: -1,
-          pauseDuration: 0.35,
+          pauseDuration: 0.25,
           pauseRemaining: 0,
           facingX: -1,
           facingY: 0,
         },
       ],
-      hazards: [],
+      hazards: [
+        {
+          id: "annex-piston",
+          type: "piston",
+          label: "VERTICAL PRESS",
+          axis: "y",
+          x: 500,
+          y: 285,
+          width: 38,
+          height: 54,
+          speed: 82,
+          minimum: 250,
+          maximum: 350,
+          direction: 1,
+        },
+        {
+          id: "transfer-pallet",
+          type: "moving-pallet",
+          label: "MOVING PALLET",
+          axis: "x",
+          x: 710,
+          y: 520,
+          width: 64,
+          height: 34,
+          speed: 108,
+          minimum: 680,
+          maximum: 765,
+          direction: 1,
+        },
+      ],
     },
   };
   let currentLevel = 1;
@@ -689,13 +721,19 @@
 
   function drawHazardRoutes() {
     for (const hazard of HAZARDS) {
+      const vertical = hazard.axis === "y";
       context.save();
       context.setLineDash([10, 10]);
       context.strokeStyle = "rgba(240, 94, 82, 0.35)";
       context.lineWidth = 2;
       context.beginPath();
-      context.moveTo(hazard.minimum, hazard.y);
-      context.lineTo(hazard.maximum, hazard.y);
+      if (vertical) {
+        context.moveTo(hazard.x, hazard.minimum);
+        context.lineTo(hazard.x, hazard.maximum);
+      } else {
+        context.moveTo(hazard.minimum, hazard.y);
+        context.lineTo(hazard.maximum, hazard.y);
+      }
       context.stroke();
       context.restore();
 
@@ -703,7 +741,13 @@
       context.font = "700 9px Segoe UI, Arial, sans-serif";
       context.letterSpacing = "0.12em";
       context.textAlign = "center";
-      context.fillText("CRANE SWEEP  /  KEEP CLEAR", 630, hazard.y - 24);
+      context.fillText(
+        `${hazard.label || "MOVING HAZARD"}  /  KEEP CLEAR`,
+        vertical ? hazard.x : (hazard.minimum + hazard.maximum) / 2,
+        vertical
+          ? (hazard.minimum + hazard.maximum) / 2
+          : hazard.y - hazard.height / 2 - 12
+      );
     }
   }
 
@@ -722,6 +766,55 @@
     glow.addColorStop(1, "rgba(240, 94, 82, 0)");
     context.fillStyle = glow;
     context.fillRect(hazard.x - 54, hazard.y - 54, 108, 108);
+
+    if (hazard.type === "piston") {
+      context.fillStyle = "rgba(5, 9, 10, 0.58)";
+      context.fillRect(x + 4, y + 5, hazard.width, hazard.height);
+      context.fillStyle = "#374247";
+      context.fillRect(x + 3, y, hazard.width - 6, hazard.height);
+      context.strokeStyle = "#e7b248";
+      context.lineWidth = 2;
+      context.strokeRect(x + 1, y + 1, hazard.width - 2, hazard.height - 2);
+      context.fillStyle = "#1c2528";
+      context.fillRect(x + 8, y + 5, hazard.width - 16, hazard.height - 10);
+      drawHazardStripe(
+        x + 5,
+        y + hazard.height * 0.38,
+        hazard.width - 10,
+        10,
+        4
+      );
+      context.fillStyle = "#f05e52";
+      context.beginPath();
+      context.arc(hazard.x, y + hazard.height / 2, 4, 0, Math.PI * 2);
+      context.fill();
+      return;
+    }
+
+    if (hazard.type === "moving-pallet") {
+      context.fillStyle = "rgba(5, 9, 10, 0.58)";
+      context.fillRect(x + 4, y + 6, hazard.width, hazard.height);
+      context.fillStyle = "#344145";
+      context.fillRect(x, y, hazard.width, hazard.height);
+      context.strokeStyle = "#e7b248";
+      context.lineWidth = 2;
+      context.strokeRect(x + 1, y + 1, hazard.width - 2, hazard.height - 2);
+      context.strokeStyle = "rgba(204, 216, 212, 0.68)";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(x + 8, y + 6);
+      context.lineTo(x + hazard.width - 8, y + hazard.height - 6);
+      context.moveTo(x + hazard.width - 8, y + 6);
+      context.lineTo(x + 8, y + hazard.height - 6);
+      context.stroke();
+      context.fillStyle = "#f05e52";
+      for (const wheelX of [x + 12, x + hazard.width - 12]) {
+        context.beginPath();
+        context.arc(wheelX, y + hazard.height - 4, 4, 0, Math.PI * 2);
+        context.fill();
+      }
+      return;
+    }
 
     context.fillStyle = "rgba(5, 9, 10, 0.55)";
     context.fillRect(x + 4, y + 6, hazard.width, hazard.height);
@@ -1322,15 +1415,20 @@
     hazardContactTime = Math.max(0, hazardContactTime - deltaSeconds);
 
     for (const hazard of HAZARDS) {
-      const nextX = hazard.x + hazard.direction * hazard.speed * deltaSeconds;
-      if (nextX < hazard.minimum || nextX > hazard.maximum) {
+      const vertical = hazard.axis === "y";
+      const position = vertical ? hazard.y : hazard.x;
+      const nextPosition =
+        position + hazard.direction * hazard.speed * deltaSeconds;
+      if (nextPosition < hazard.minimum || nextPosition > hazard.maximum) {
         hazard.direction *= -1;
         continue;
       }
 
+      const nextX = vertical ? hazard.x : nextPosition;
+      const nextY = vertical ? nextPosition : hazard.y;
       const nextBounds = {
         x: nextX - hazard.width / 2,
-        y: hazard.y - hazard.height / 2,
+        y: nextY - hazard.height / 2,
         width: hazard.width,
         height: hazard.height,
       };
@@ -1341,6 +1439,7 @@
       }
 
       hazard.x = nextX;
+      hazard.y = nextY;
     }
   }
 
@@ -1400,7 +1499,7 @@
     }
     if (!levelComplete && MACHINES.every((target) => target.repaired)) {
       levelComplete = true;
-      levelLabel.textContent = `BUILD 12.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 13.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -1645,7 +1744,7 @@
     repairTimingTime = 0;
     levelComplete = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 12.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 13.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
