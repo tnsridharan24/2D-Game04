@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10151b">
+    <title>Shift Protocol — Industrial Repair</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Shift Protocol home">
+          <span class="brand-mark" aria-hidden="true">SP</span>
+          <span class="brand-name">SHIFT<span>PROTOCOL</span></span>
+        </a>
+        <div class="build-status">
+          <span class="status-light" aria-hidden="true"></span>
+          <span>SIMULATION SYSTEM</span>
+          <strong>ONLINE</strong>
+        </div>
+      </header>
+
+      <section class="game-frame" aria-label="Game screen">
+        <div class="frame-label frame-label-left">FACILITY 04 <span>/</span> MAIN FLOOR</div>
+        <div class="frame-label frame-label-right">BUILD 01.00 <span>/</span> INITIALIZING</div>
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" aria-label="Shift Protocol game display">
+            Your browser does not support HTML Canvas.
+          </canvas>
+        </div>
+        <div class="frame-corner corner-tl" aria-hidden="true"></div>
+        <div class="frame-corner corner-tr" aria-hidden="true"></div>
+        <div class="frame-corner corner-bl" aria-hidden="true"></div>
+        <div class="frame-corner corner-br" aria-hidden="true"></div>
+      </section>
+
+      <footer class="bottombar">
+        <span><span class="keycap">SYS</span> SHIFT PROTOCOL <span class="separator">/</span> REPAIR DIVISION</span>
+        <span class="phase-indicator"><i aria-hidden="true"></i> PHASE 01 <span class="separator">—</span> PROJECT FOUNDATION</span>
+      </footer>
+    </main>
+  </body>
+</html>
