@@ -19,6 +19,26 @@
     { x: 438, y: 548, width: 142, height: 58, type: "crate" },
     { x: 786, y: 548, width: 142, height: 58, type: "crate" },
   ];
+  const PLAYER_RADIUS = 15;
+  const PLAYER_SPEED = 220;
+  const MOVEMENT_KEYS = new Set([
+    "arrowup",
+    "arrowdown",
+    "arrowleft",
+    "arrowright",
+    "w",
+    "a",
+    "s",
+    "d",
+  ]);
+  const heldKeys = new Set();
+  const player = {
+    x: 640,
+    y: 330,
+    facingX: 0,
+    facingY: -1,
+    walkingTime: 0,
+  };
   const canvas = document.querySelector("#game-canvas");
   const context = canvas?.getContext("2d");
 
@@ -286,6 +306,123 @@
     context.fillText("FLOOR ZONE 01", 1192, 625);
   }
 
+  function drawPlayer() {
+    const facingAngle = Math.atan2(player.facingY, player.facingX) + Math.PI / 2;
+    const stride = player.walkingTime > 0 ? Math.sin(player.walkingTime * 15) * 2 : 0;
+    context.save();
+    context.translate(player.x, player.y);
+    context.rotate(facingAngle);
+
+    context.fillStyle = "rgba(5, 9, 10, 0.56)";
+    context.beginPath();
+    context.ellipse(1, 10, 16, 10, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = "#182126";
+    context.fillRect(-8, 8 + stride, 6, 8);
+    context.fillRect(2, 8 - stride, 6, 8);
+    context.fillStyle = "#abb7b7";
+    context.fillRect(-9, 13 + stride, 8, 4);
+    context.fillRect(1, 13 - stride, 8, 4);
+
+    context.fillStyle = "#a74f24";
+    context.fillRect(-13, -5, 6, 13);
+    context.fillRect(7, -5, 6, 13);
+    context.fillStyle = "#e4772d";
+    context.beginPath();
+    context.moveTo(-9, -9);
+    context.lineTo(9, -9);
+    context.lineTo(11, 5);
+    context.lineTo(7, 11);
+    context.lineTo(-7, 11);
+    context.lineTo(-11, 5);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = "#ffb66c";
+    context.lineWidth = 1.5;
+    context.stroke();
+
+    context.fillStyle = "#f4d36b";
+    context.fillRect(-7, -4, 14, 3);
+    context.fillStyle = "#d5e0dc";
+    context.fillRect(-6, 2, 4, 5);
+    context.fillRect(2, 2, 4, 5);
+
+    context.fillStyle = "#f4bd3d";
+    context.beginPath();
+    context.ellipse(0, -10, 9, 7, 0, Math.PI, Math.PI * 2);
+    context.fill();
+    context.fillRect(-9, -11, 18, 3);
+    context.fillStyle = "#c98d26";
+    context.fillRect(-4, -15, 8, 2);
+    context.fillStyle = "#73d9e0";
+    context.fillRect(-2, -8, 4, 2);
+
+    context.restore();
+  }
+
+  function getMovementVector() {
+    const horizontal =
+      Number(heldKeys.has("d") || heldKeys.has("arrowright")) -
+      Number(heldKeys.has("a") || heldKeys.has("arrowleft"));
+    const vertical =
+      Number(heldKeys.has("s") || heldKeys.has("arrowdown")) -
+      Number(heldKeys.has("w") || heldKeys.has("arrowup"));
+    const magnitude = Math.hypot(horizontal, vertical);
+
+    return magnitude === 0
+      ? { x: 0, y: 0 }
+      : { x: horizontal / magnitude, y: vertical / magnitude };
+  }
+
+  function updatePlayer(deltaSeconds) {
+    const movement = getMovementVector();
+    if (movement.x === 0 && movement.y === 0) {
+      player.walkingTime = 0;
+      return;
+    }
+
+    player.facingX = movement.x;
+    player.facingY = movement.y;
+    player.walkingTime += deltaSeconds;
+    player.x = Math.max(
+      FLOOR_BOUNDS.x + PLAYER_RADIUS,
+      Math.min(
+        FLOOR_BOUNDS.x + FLOOR_BOUNDS.width - PLAYER_RADIUS,
+        player.x + movement.x * PLAYER_SPEED * deltaSeconds
+      )
+    );
+    player.y = Math.max(
+      FLOOR_BOUNDS.y + PLAYER_RADIUS,
+      Math.min(
+        FLOOR_BOUNDS.y + FLOOR_BOUNDS.height - PLAYER_RADIUS,
+        player.y + movement.y * PLAYER_SPEED * deltaSeconds
+      )
+    );
+  }
+
+  function handleKeyDown(event) {
+    const key = event.key.toLowerCase();
+    if (MOVEMENT_KEYS.has(key)) {
+      event.preventDefault();
+      heldKeys.add(key);
+    }
+  }
+
+  function handleKeyUp(event) {
+    heldKeys.delete(event.key.toLowerCase());
+  }
+
+  function renderFrame(timestamp, previousTimestamp) {
+    const deltaSeconds = Math.min((timestamp - previousTimestamp) / 1000, 0.05);
+    updatePlayer(deltaSeconds);
+    drawFactoryEnvironment();
+    drawPlayer();
+    requestAnimationFrame((nextTimestamp) =>
+      renderFrame(nextTimestamp, timestamp)
+    );
+  }
+
   function resizeCanvas() {
     const bounds = canvas.getBoundingClientRect();
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -301,12 +438,17 @@
       0
     );
     drawFactoryEnvironment();
+    drawPlayer();
   }
 
+  window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
+  window.addEventListener("blur", () => heldKeys.clear());
   const resizeObserver = new ResizeObserver(resizeCanvas);
   resizeObserver.observe(canvas);
   window.addEventListener("beforeunload", () => resizeObserver.disconnect(), {
     once: true,
   });
   resizeCanvas();
+  requestAnimationFrame((timestamp) => renderFrame(timestamp, timestamp));
 })();

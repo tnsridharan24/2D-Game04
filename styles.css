@@ -189,6 +189,15 @@ body {
   letter-spacing: 0.12em;
 }
 
+.control-hint {
+  display: inline-flex;
+  align-items: center;
+  color: #aab5ba;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
 .keycap {
   margin-right: 7px;
   padding: 4px 5px;
@@ -247,6 +256,10 @@ body {
     justify-content: center;
     gap: 7px;
     padding: 9px 2px;
+    font-size: 8px;
+  }
+
+  .control-hint {
     font-size: 8px;
   }
 }
