@@ -2863,6 +2863,196 @@
   BEST_SCORE = savedProgress.bestScore;
   SCORE = RESUME_SCORE;
   loadLevel(RESUME_LEVEL);
+  if (new URLSearchParams(window.location.search).get("phaseTest") === "20") {
+    function testState() {
+      return {
+        level: currentLevel,
+        score: SCORE,
+        bestScore: BEST_SCORE,
+        highestUnlockedLevel: HIGHEST_UNLOCKED_LEVEL,
+        resumeLevel: RESUME_LEVEL,
+        resumeScore: RESUME_SCORE,
+        kits: REPAIR_KITS,
+        health: PLAYER_HEALTH,
+        maxHealth: MAX_PLAYER_HEALTH,
+        timeRemaining: EMERGENCY_TIME_REMAINING,
+        complete: levelComplete,
+        victory: campaignVictory,
+        gameOver,
+        paused: isPaused,
+        gameOverReason,
+        player: { x: player.x, y: player.y },
+        machines: MACHINES.map((machine) => ({
+          id: machine.id,
+          x: machine.x,
+          y: machine.y,
+          width: machine.width,
+          height: machine.height,
+          repaired: machine.repaired,
+          progress: machine.repairProgress,
+          repairStarted: machine.repairStarted,
+          approachClear: !intersectsStaticObstacle(
+            machine.x + machine.width / 2,
+            machine.y + machine.height + PLAYER_RADIUS + 2
+          ),
+          temporarilyFailed: machine.temporarilyFailed,
+          failureCountdown: machine.failureCountdown,
+          precisionAttempts: machine.precisionAttempts,
+          precisionHits: machine.precisionHits,
+          lastFeedback: machine.lastFeedback,
+        })),
+        workers: WORKERS.map((worker) => ({
+          id: worker.id,
+          x: worker.x,
+          y: worker.y,
+        })),
+        hazards: HAZARDS.map((hazard) => ({
+          id: hazard.id,
+          x: hazard.x,
+          y: hazard.y,
+          direction: hazard.direction,
+        })),
+        supplies: SUPPLIES.map((supply) => ({
+          id: supply.id,
+          collected: supply.collected,
+        })),
+        blockedObstacleCount: STATIC_OBSTACLES.filter((obstacle) =>
+          !canPlayerOccupy(obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2)
+        ).length,
+        spawnIsWalkable: canPlayerOccupy(
+          LEVEL_CONFIGS[currentLevel].spawn.x,
+          LEVEL_CONFIGS[currentLevel].spawn.y
+        ),
+      };
+    }
+
+    function advanceTestWorld(seconds) {
+      const stepCount = Math.ceil(seconds / 0.05);
+      for (let index = 0; index < stepCount; index += 1) {
+        if (levelComplete || gameOver || isPaused) {
+          break;
+        }
+        const deltaSeconds = Math.min(0.05, seconds - index * 0.05);
+        updateEmergencySystem(deltaSeconds);
+        if (!gameOver) {
+          updateWorkers(deltaSeconds);
+        }
+        if (!gameOver) {
+          updateHazards(deltaSeconds);
+        }
+        if (!gameOver) {
+          updatePlayer(deltaSeconds);
+        }
+      }
+    }
+
+    function testReachableTargets() {
+      const step = 10;
+      const spawn = LEVEL_CONFIGS[currentLevel].spawn;
+      const visited = new Set([`${spawn.x},${spawn.y}`]);
+      const queue = [{ x: spawn.x, y: spawn.y }];
+      const directions = [
+        { x: step, y: 0 },
+        { x: -step, y: 0 },
+        { x: 0, y: step },
+        { x: 0, y: -step },
+      ];
+
+      for (let cursor = 0; cursor < queue.length; cursor += 1) {
+        const current = queue[cursor];
+        for (const direction of directions) {
+          const x = current.x + direction.x;
+          const y = current.y + direction.y;
+          const key = `${x},${y}`;
+          if (
+            x < FLOOR_BOUNDS.x + PLAYER_RADIUS ||
+            x > FLOOR_BOUNDS.x + FLOOR_BOUNDS.width - PLAYER_RADIUS ||
+            y < FLOOR_BOUNDS.y + PLAYER_RADIUS ||
+            y > FLOOR_BOUNDS.y + FLOOR_BOUNDS.height - PLAYER_RADIUS ||
+            visited.has(key) ||
+            intersectsStaticObstacle(x, y)
+          ) {
+            continue;
+          }
+          visited.add(key);
+          queue.push({ x, y });
+        }
+      }
+
+      return MACHINES.map((machine) => {
+        const centerX = machine.x + machine.width / 2;
+        const centerY = machine.y + machine.height / 2;
+        return {
+          id: machine.id,
+          reachable: queue.some(
+            (point) =>
+              Math.hypot(point.x - centerX, point.y - centerY) <=
+              REPAIR_INTERACTION_RANGE
+          ),
+        };
+      });
+    }
+
+    window.__shiftProtocolTest = {
+      state: testState,
+      reachableTargets: testReachableTargets,
+      loadLevel,
+      setPlayer(x, y) {
+        player.x = x;
+        player.y = y;
+      },
+      canPlayerOccupy,
+      stepWorkers: updateWorkers,
+      stepHazards: updateHazards,
+      stepEmergency: updateEmergencySystem,
+      collideWithWorker() {
+        player.x = WORKERS[0].x;
+        player.y = WORKERS[0].y;
+        updateWorkers(0.05);
+        return testState();
+      },
+      collideWithHazard() {
+        player.x = HAZARDS[0].x;
+        player.y = HAZARDS[0].y;
+        updateHazards(0.05);
+        return testState();
+      },
+      repair(machineId, seconds = 3.1) {
+        const machine = MACHINES.find((target) => target.id === machineId);
+        if (!machine) {
+          throw new RangeError(`Unknown machine: ${machineId}`);
+        }
+        player.x = machine.x + machine.width / 2;
+        player.y = machine.y + machine.height + PLAYER_RADIUS + 2;
+        heldKeys.add("e");
+        advanceTestWorld(seconds);
+        heldKeys.delete("e");
+        return testState();
+      },
+      precisionHit(machineId, phase = 0.5) {
+        const machine = MACHINES.find((target) => target.id === machineId);
+        if (!machine) {
+          throw new RangeError(`Unknown machine: ${machineId}`);
+        }
+        player.x = machine.x + machine.width / 2;
+        player.y = machine.y + machine.height + PLAYER_RADIUS + 2;
+        repairTimingTime = phase * PRECISION_CYCLE_SECONDS;
+        attemptPrecisionRepair();
+        return testState();
+      },
+      collectSupply(index) {
+        const supply = SUPPLIES[index];
+        if (!supply) {
+          throw new RangeError(`Unknown supply: ${index}`);
+        }
+        player.x = supply.x;
+        player.y = supply.y;
+        collectRepairSupplies();
+        return testState();
+      },
+      advance: advanceTestWorld,
+    };
+  }
   resizeCanvas();
   requestAnimationFrame((timestamp) => renderFrame(timestamp, timestamp));
 })();
