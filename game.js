@@ -298,6 +298,139 @@
         },
       ],
     },
+    4: {
+      name: "EMERGENCY BAY",
+      spawn: { x: 640, y: 360 },
+      timeLimitSeconds: 120,
+      playerHealth: 3,
+      obstacles: [
+        { x: 145, y: 154, width: 145, height: 78, type: "rack" },
+        { x: 365, y: 142, width: 68, height: 104, type: "column" },
+        { x: 545, y: 156, width: 132, height: 82, type: "crate" },
+        { x: 905, y: 148, width: 175, height: 76, type: "rack" },
+        { x: 130, y: 390, width: 136, height: 82, type: "crate" },
+        { x: 340, y: 392, width: 155, height: 82, type: "rack" },
+        { x: 580, y: 405, width: 76, height: 105, type: "column" },
+        { x: 810, y: 390, width: 145, height: 84, type: "rack" },
+        { x: 1040, y: 440, width: 110, height: 88, type: "crate" },
+        { x: 315, y: 555, width: 145, height: 56, type: "crate" },
+        { x: 830, y: 555, width: 160, height: 56, type: "crate" },
+      ],
+      machines: [
+        {
+          id: "coolant-loop-01",
+          shortLabel: "C-01",
+          name: "COOLANT LOOP",
+          priority: "HIGH",
+          x: 160,
+          y: 260,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "boiler-regulator",
+          shortLabel: "B-02",
+          name: "BOILER REGULATOR",
+          priority: "CRITICAL",
+          failureDelaySeconds: 40,
+          x: 600,
+          y: 250,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "power-relay-03",
+          shortLabel: "P-03",
+          name: "POWER RELAY",
+          priority: "STANDARD",
+          x: 1060,
+          y: 260,
+          width: 82,
+          height: 70,
+        },
+      ],
+      workers: [
+        {
+          id: "emergency-loop-worker",
+          pattern: "waypoint-loop",
+          x: 470,
+          y: 260,
+          radius: 12,
+          speed: 94,
+          waypointIndex: 1,
+          facingX: 1,
+          facingY: 0,
+          waypoints: [
+            { x: 470, y: 260 },
+            { x: 550, y: 260 },
+            { x: 550, y: 370 },
+            { x: 470, y: 370 },
+          ],
+        },
+        {
+          id: "boiler-patrol-worker",
+          pattern: "pause-patrol",
+          x: 760,
+          y: 270,
+          radius: 12,
+          speed: 82,
+          axis: "y",
+          minimum: 250,
+          maximum: 350,
+          direction: 1,
+          pauseDuration: 0.2,
+          pauseRemaining: 0,
+          facingX: 0,
+          facingY: 1,
+        },
+        {
+          id: "relay-patrol-worker",
+          pattern: "pause-patrol",
+          x: 940,
+          y: 350,
+          radius: 12,
+          speed: 88,
+          axis: "x",
+          minimum: 940,
+          maximum: 1015,
+          direction: -1,
+          pauseDuration: 0.2,
+          pauseRemaining: 0,
+          facingX: -1,
+          facingY: 0,
+        },
+      ],
+      hazards: [
+        {
+          id: "emergency-crane",
+          type: "crane",
+          label: "EMERGENCY CRANE",
+          axis: "x",
+          x: 460,
+          y: 520,
+          width: 70,
+          height: 24,
+          speed: 152,
+          minimum: 420,
+          maximum: 800,
+          direction: 1,
+        },
+        {
+          id: "boiler-piston",
+          type: "piston",
+          label: "BOILER PISTON",
+          axis: "y",
+          x: 500,
+          y: 290,
+          width: 42,
+          height: 58,
+          speed: 98,
+          minimum: 250,
+          maximum: 350,
+          direction: -1,
+        },
+      ],
+    },
   };
   let currentLevel = 1;
   let STATIC_OBSTACLES = LEVEL_CONFIGS[1].obstacles;
@@ -317,6 +450,14 @@
   let SCORE = 0;
   let resourceFeedbackTime = 0;
   let resourceFeedbackText = "";
+  let PLAYER_HEALTH = 0;
+  let MAX_PLAYER_HEALTH = 0;
+  let EMERGENCY_TIME_REMAINING = 0;
+  let PLAYER_DAMAGE_COOLDOWN = 0;
+  let emergencyAlertTime = 0;
+  let emergencyAlertText = "";
+  let gameOver = false;
+  let gameOverReason = "";
   let COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
   const PLAYER_RADIUS = 15;
   const PLAYER_SPEED = 220;
@@ -583,13 +724,20 @@
       context.lineTo(810, 498);
       context.moveTo(470, 382);
       context.lineTo(810, 382);
-    } else {
+    } else if (currentLevel === 3) {
       for (const aisleX of [285, 500, 780, 995]) {
         context.moveTo(aisleX, 245);
         context.lineTo(aisleX, 525);
       }
       context.moveTo(285, 382);
       context.lineTo(995, 382);
+    } else {
+      for (const aisleX of [300, 505, 775, 980]) {
+        context.moveTo(aisleX, 250);
+        context.lineTo(aisleX, 520);
+      }
+      context.moveTo(300, 382);
+      context.lineTo(980, 382);
     }
     context.stroke();
     context.restore();
@@ -603,7 +751,9 @@
         ? "SERVICE AISLE"
         : currentLevel === 2
           ? "CROSS-BAY WALKWAY"
-          : "ASSEMBLY TRANSIT",
+          : currentLevel === 3
+            ? "ASSEMBLY TRANSIT"
+            : "EMERGENCY ROUTE",
       640,
       currentLevel === 1 ? 310 : currentLevel === 2 ? 368 : 376
     );
@@ -855,7 +1005,11 @@
     const centerX = machine.x + machine.width / 2;
     const centerY = machine.y + machine.height / 2;
     const nearby = getNearbyMachine() === machine;
-    const statusColor = machine.repaired ? "#62c9d2" : "#f05e52";
+    const statusColor = machine.repaired
+      ? "#62c9d2"
+      : machine.temporarilyFailed || machine.priority === "CRITICAL"
+        ? "#ffb52e"
+        : "#f05e52";
 
     if (nearby && !machine.repaired) {
       context.save();
@@ -898,18 +1052,24 @@
     context.lineWidth = 1;
     context.strokeRect(machine.x + 9, machine.y + 18, 40, 35);
 
-    context.fillStyle = machine.repaired ? "#13343a" : "#321f21";
+    context.fillStyle = machine.repaired
+      ? "#13343a"
+      : machine.temporarilyFailed
+        ? "#45331c"
+        : "#321f21";
     context.fillRect(machine.x + 14, machine.y + 23, 30, 20);
     context.fillStyle = statusColor;
     context.beginPath();
     context.arc(machine.x + 20, machine.y + 29, 3, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = machine.repaired ? "#a4e7e5" : "#ff9a85";
-    context.font = "700 10px Segoe UI, Arial, sans-serif";
+    context.fillStyle = machine.repaired ? "#a4e7e5" : "#ffcf70";
+    context.font = machine.temporarilyFailed
+      ? "700 9px Segoe UI, Arial, sans-serif"
+      : "700 10px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.08em";
     context.textAlign = "left";
     context.fillText(
-      machine.repaired ? "OK" : "FAULT",
+      machine.repaired ? "OK" : machine.temporarilyFailed ? "HOT" : "FAULT",
       machine.x + 25,
       machine.y + 31
     );
@@ -963,13 +1123,15 @@
       panelY + 14
     );
     context.textAlign = "center";
-    context.fillStyle = "#62c9d2";
+    context.fillStyle = currentLevel === 4 ? "#ffcf70" : "#62c9d2";
     context.font = "700 9px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.06em";
     context.fillText(
       currentLevel === 3
         ? `SCORE ${SCORE}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}`
-        : `SCORE ${SCORE}`,
+        : currentLevel === 4
+          ? `TIME ${formatEmergencyTime()}  /  HP ${PLAYER_HEALTH}/${MAX_PLAYER_HEALTH}  /  SCORE ${SCORE}`
+          : `SCORE ${SCORE}`,
       panelX + panelWidth / 2,
       panelY + 14
     );
@@ -987,7 +1149,11 @@
       const rowY = panelY + 22 + index * rowSpacing;
       const isNearby = nearbyMachine === machine;
       context.textAlign = "left";
-      context.fillStyle = machine.repaired ? "#62c9d2" : "#c5d0d1";
+      context.fillStyle = machine.repaired
+        ? "#62c9d2"
+        : machine.priority === "CRITICAL"
+          ? "#ffcf70"
+          : "#c5d0d1";
       context.font = "700 9px Segoe UI, Arial, sans-serif";
       context.fillText(machine.name, panelX + 14, rowY + 8);
 
@@ -1025,35 +1191,50 @@
 
       context.fillStyle = machine.repaired
         ? "#62c9d2"
-        : isNearby
-          ? currentLevel === 3 &&
-            !machine.repairStarted &&
-            REPAIR_KITS === 0
-            ? "#f08070"
-            : currentLevel === 2 && machine.feedbackTime > 0
-              ? machine.lastFeedbackColor
-              : "#ffcf70"
-          : "#f08070";
+        : machine.temporarilyFailed
+          ? "#f08070"
+          : currentLevel === 4 && machine.failureDelaySeconds
+            ? "#ffcf70"
+            : isNearby
+              ? currentLevel === 3 &&
+                !machine.repairStarted &&
+                REPAIR_KITS === 0
+                ? "#f08070"
+                : currentLevel === 2 && machine.feedbackTime > 0
+                  ? machine.lastFeedbackColor
+                  : "#ffcf70"
+              : "#f08070";
       context.font = "700 8px Segoe UI, Arial, sans-serif";
       context.textAlign = "right";
       context.fillText(
         machine.repaired
           ? "REPAIRED"
-          : isNearby
-            ? currentLevel === 2
-              ? machine.feedbackTime > 0
-                ? machine.lastFeedback
-                : "TAP E"
-              : currentLevel === 3 &&
-                !machine.repairStarted &&
-                REPAIR_KITS === 0
-                ? "NO KIT"
-                : "HOLD E"
-            : "FAULT / APPROACH",
+          : machine.temporarilyFailed
+            ? `SURGE ${Math.ceil(machine.temporaryFailureRemaining)}s`
+            : currentLevel === 4 && machine.failureDelaySeconds
+              ? `CRITICAL ${Math.ceil(machine.failureCountdown)}s`
+              : isNearby
+                ? currentLevel === 2
+                  ? machine.feedbackTime > 0
+                    ? machine.lastFeedback
+                    : "TAP E"
+                  : currentLevel === 3 &&
+                    !machine.repairStarted &&
+                    REPAIR_KITS === 0
+                    ? "NO KIT"
+                    : "HOLD E"
+                : "FAULT / APPROACH",
         panelX + panelWidth - 14,
         rowY + 8
       );
     });
+  }
+
+  function formatEmergencyTime() {
+    const totalSeconds = Math.ceil(EMERGENCY_TIME_REMAINING);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   }
 
   function formatPrecisionAccuracy(machine) {
@@ -1241,7 +1422,9 @@
         ? "FLOOR ZONE 01"
         : currentLevel === 2
           ? "GENERATOR HALL / ZONE 02"
-          : "ASSEMBLY ANNEX / ZONE 03",
+          : currentLevel === 3
+            ? "ASSEMBLY ANNEX / ZONE 03"
+            : "EMERGENCY BAY / ZONE 04",
       1192,
       625
     );
@@ -1370,10 +1553,12 @@
     }
     if (getHazardCollision(x, y)) {
       hazardContactTime = 0.7;
+      applyEmergencyDamage();
       return false;
     }
     if (getWorkerCollision(x, y)) {
       workerContactTime = 0.7;
+      applyEmergencyDamage();
       return false;
     }
     return true;
@@ -1410,6 +1595,84 @@
     worker.facingY = worker.axis === "y" ? worker.direction : 0;
   }
 
+  function triggerEmergencyAlert(message) {
+    emergencyAlertText = message;
+    emergencyAlertTime = 1.4;
+  }
+
+  function applyEmergencyDamage() {
+    if (
+      currentLevel !== 4 ||
+      gameOver ||
+      PLAYER_DAMAGE_COOLDOWN > 0
+    ) {
+      return;
+    }
+
+    PLAYER_HEALTH = Math.max(0, PLAYER_HEALTH - 1);
+    PLAYER_DAMAGE_COOLDOWN = 1.25;
+    triggerEmergencyAlert("IMPACT DETECTED  /  HEALTH -1");
+    if (PLAYER_HEALTH === 0) {
+      gameOver = true;
+      gameOverReason = "OPERATOR HEALTH DEPLETED";
+      levelLabel.textContent = `BUILD 15.00  /  LEVEL 04 FAILED`;
+    }
+  }
+
+  function updateEmergencySystem(deltaSeconds) {
+    if (currentLevel !== 4) {
+      return;
+    }
+
+    PLAYER_DAMAGE_COOLDOWN = Math.max(
+      0,
+      PLAYER_DAMAGE_COOLDOWN - deltaSeconds
+    );
+    emergencyAlertTime = Math.max(0, emergencyAlertTime - deltaSeconds);
+    EMERGENCY_TIME_REMAINING = Math.max(
+      0,
+      EMERGENCY_TIME_REMAINING - deltaSeconds
+    );
+    if (EMERGENCY_TIME_REMAINING === 0) {
+      gameOver = true;
+      gameOverReason = "EMERGENCY COUNTDOWN EXPIRED";
+      levelLabel.textContent = `BUILD 15.00  /  LEVEL 04 FAILED`;
+      return;
+    }
+
+    for (const machine of MACHINES) {
+      if (machine.temporarilyFailed) {
+        machine.temporaryFailureRemaining = Math.max(
+          0,
+          machine.temporaryFailureRemaining - deltaSeconds
+        );
+        if (machine.temporaryFailureRemaining === 0) {
+          machine.temporarilyFailed = false;
+          triggerEmergencyAlert("BOILER PRESSURE STABLE");
+        }
+        continue;
+      }
+
+      if (
+        machine.failureDelaySeconds &&
+        !machine.failureTriggered &&
+        !machine.repaired
+      ) {
+        machine.failureCountdown = Math.max(
+          0,
+          machine.failureCountdown - deltaSeconds
+        );
+        if (machine.failureCountdown === 0) {
+          machine.failureTriggered = true;
+          machine.temporarilyFailed = true;
+          machine.temporaryFailureRemaining = 7;
+          machine.repairProgress = Math.max(0, machine.repairProgress - 0.25);
+          triggerEmergencyAlert("BOILER SURGE  /  REPAIR PAUSED");
+        }
+      }
+    }
+  }
+
   function updateWaypointWorker(worker, deltaSeconds) {
     const target = worker.waypoints[worker.waypointIndex];
     const differenceX = target.x - worker.x;
@@ -1436,6 +1699,7 @@
       )
     ) {
       workerContactTime = 0.7;
+      applyEmergencyDamage();
       return;
     }
 
@@ -1488,6 +1752,7 @@
       worker.pauseRemaining = worker.pauseDuration || 0;
       updateWorkerFacing(worker);
       workerContactTime = 0.7;
+      applyEmergencyDamage();
       return;
     }
 
@@ -1533,6 +1798,7 @@
       if (circleIntersectsRectangle(player.x, player.y, nextBounds, PLAYER_RADIUS)) {
         hazard.direction *= -1;
         hazardContactTime = 0.7;
+        applyEmergencyDamage();
         continue;
       }
 
@@ -1619,6 +1885,7 @@
     if (
       currentLevel !== 2 &&
       machine &&
+      !machine.temporarilyFailed &&
       heldKeys.has("e") &&
       !machine.repaired
     ) {
@@ -1645,12 +1912,12 @@
         }
       }
     }
-    if (!levelComplete && MACHINES.every((target) => target.repaired)) {
+    if (!gameOver && !levelComplete && MACHINES.every((target) => target.repaired)) {
       if (currentLevel === 3) {
         SCORE += REPAIR_KITS * 25;
       }
       levelComplete = true;
-      levelLabel.textContent = `BUILD 14.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 15.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -1701,11 +1968,16 @@
   }
 
   function drawWorkerContactAlert() {
-    if (workerContactTime === 0 && hazardContactTime === 0) {
+    if (
+      workerContactTime === 0 &&
+      hazardContactTime === 0 &&
+      emergencyAlertTime === 0
+    ) {
       return;
     }
 
-    const alertWidth = 154;
+    const emergencyAlert = emergencyAlertTime > 0;
+    const alertWidth = emergencyAlert ? 216 : 154;
     const alertHeight = 24;
     const alertX = Math.max(
       12,
@@ -1715,7 +1987,7 @@
     const hazardContact = hazardContactTime > 0;
     context.fillStyle = "rgba(46, 20, 20, 0.94)";
     context.fillRect(alertX, alertY, alertWidth, alertHeight);
-    context.strokeStyle = "#f05e52";
+    context.strokeStyle = emergencyAlert ? "#ffb52e" : "#f05e52";
     context.lineWidth = 1;
     context.strokeRect(
       alertX + 0.5,
@@ -1723,21 +1995,23 @@
       alertWidth - 1,
       alertHeight - 1
     );
-    context.fillStyle = "#ffb5a8";
+    context.fillStyle = emergencyAlert ? "#ffcf70" : "#ffb5a8";
     context.font = "700 10px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
     context.textAlign = "center";
     context.fillText(
-      hazardContact
-        ? "MOVING HAZARD  /  KEEP CLEAR"
-        : "WORKER CONTACT  /  KEEP CLEAR",
+      emergencyAlert
+        ? emergencyAlertText
+        : hazardContact
+          ? "MOVING HAZARD  /  KEEP CLEAR"
+          : "WORKER CONTACT  /  KEEP CLEAR",
       alertX + alertWidth / 2,
       alertY + 15
     );
   }
 
   function drawTutorialMessage() {
-    if (levelComplete) {
+    if (levelComplete || gameOver) {
       return;
     }
 
@@ -1764,7 +2038,9 @@
         ? "SHIFT BRIEFING  /  LEVEL 01"
         : currentLevel === 2
           ? "CROSS-BAY BRIEFING  /  LEVEL 02"
-          : "ASSEMBLY BRIEFING  /  LEVEL 03",
+          : currentLevel === 3
+            ? "ASSEMBLY BRIEFING  /  LEVEL 03"
+            : "EMERGENCY BRIEFING  /  LEVEL 04",
       panelX + 10,
       panelY + 15
     );
@@ -1776,7 +2052,9 @@
         ? "Repair both targets. Hold E nearby; keep clear of patrols."
         : currentLevel === 2
           ? "Tap E in the cyan timing zone. Misses reduce repair progress."
-          : "Each repair uses a kit. Collect spare crates to replenish and score.",
+          : currentLevel === 3
+            ? "Each repair uses a kit. Collect spare crates to replenish and score."
+            : "Prioritise the boiler. Surges pause repairs; impacts cost health.",
       panelX + 10,
       panelY + 34
     );
@@ -1820,7 +2098,9 @@
         ? "Both damaged machines have been restored."
         : currentLevel === 2
           ? "Both cross-bay repair targets have been restored."
-          : "All three assembly line systems are back online.",
+          : currentLevel === 3
+            ? "All three assembly line systems are back online."
+            : "Emergency systems stabilized before the countdown.",
       LOGICAL_WIDTH / 2,
       panelY + 137
     );
@@ -1856,9 +2136,54 @@
         ? "PRESS N FOR LEVEL 02  /  R TO REPLAY"
         : currentLevel === 2
           ? "PRESS N FOR LEVEL 03  /  R TO REPLAY"
-          : "PRESS R TO REPLAY LEVEL 03",
+          : currentLevel === 3
+            ? "PRESS N FOR LEVEL 04  /  R TO REPLAY"
+            : "PRESS R TO REPLAY LEVEL 04",
       LOGICAL_WIDTH / 2,
       panelY + (currentLevel === 2 ? 202 : 188)
+    );
+  }
+
+  function drawGameOverOverlay() {
+    if (!gameOver) {
+      return;
+    }
+
+    const panelX = 365;
+    const panelY = 252;
+    const panelWidth = 550;
+    const panelHeight = 216;
+    context.fillStyle = "rgba(12, 4, 5, 0.76)";
+    context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    context.fillStyle = "rgba(25, 16, 19, 0.98)";
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
+    context.strokeStyle = "#f05e52";
+    context.lineWidth = 2;
+    context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+    context.textAlign = "center";
+    context.fillStyle = "#ff9b8d";
+    context.font = "700 14px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.2em";
+    context.fillText("LEVEL 04  /  FAILED", LOGICAL_WIDTH / 2, panelY + 45);
+    context.fillStyle = "#edf1ef";
+    context.font = "800 34px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.06em";
+    context.fillText("SHIFT LOST", LOGICAL_WIDTH / 2, panelY + 102);
+    context.fillStyle = "#c5b8b8";
+    context.font = "600 14px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.04em";
+    context.fillText(gameOverReason, LOGICAL_WIDTH / 2, panelY + 137);
+    context.fillStyle = "#ffcf70";
+    context.font = "700 11px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.fillText(`FINAL SCORE ${SCORE}`, LOGICAL_WIDTH / 2, panelY + 164);
+    context.font = "700 12px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.12em";
+    context.fillText(
+      "PRESS R TO RESTART LEVEL 04",
+      LOGICAL_WIDTH / 2,
+      panelY + 188
     );
   }
 
@@ -1873,6 +2198,7 @@
     drawResourceFeedback();
     drawWorkerContactAlert();
     drawLevelCompleteOverlay();
+    drawGameOverOverlay();
   }
 
   function loadLevel(level) {
@@ -1893,6 +2219,10 @@
       feedbackTime: 0,
       lastFeedback: "",
       lastFeedbackColor: "#dce4e3",
+      failureCountdown: machine.failureDelaySeconds || 0,
+      failureTriggered: false,
+      temporarilyFailed: false,
+      temporaryFailureRemaining: 0,
     }));
     WORKERS = config.workers.map((worker) => ({
       ...worker,
@@ -1905,6 +2235,14 @@
     }));
     REPAIR_KITS = config.startingRepairKits || 0;
     MAX_REPAIR_KITS = config.maximumRepairKits || 0;
+    MAX_PLAYER_HEALTH = config.playerHealth || 0;
+    PLAYER_HEALTH = MAX_PLAYER_HEALTH;
+    EMERGENCY_TIME_REMAINING = config.timeLimitSeconds || 0;
+    PLAYER_DAMAGE_COOLDOWN = 0;
+    emergencyAlertTime = 0;
+    emergencyAlertText = "";
+    gameOver = false;
+    gameOverReason = "";
     SCORE = 0;
     COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
 
@@ -1920,8 +2258,9 @@
     resourceFeedbackTime = 0;
     resourceFeedbackText = "";
     levelComplete = false;
+    gameOver = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 14.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 15.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
@@ -1931,7 +2270,7 @@
   function getNearbyMachine() {
     return (
       MACHINES.find((machine) => {
-        if (machine.repaired) {
+        if (machine.repaired || machine.temporarilyFailed) {
           return false;
         }
         const machineCenterX = machine.x + machine.width / 2;
@@ -1946,17 +2285,17 @@
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (levelComplete && key === "n" && currentLevel < 3) {
+    if (levelComplete && key === "n" && currentLevel < 4) {
       event.preventDefault();
       loadLevel(currentLevel + 1);
       return;
     }
-    if (key === "r" && levelComplete) {
+    if (key === "r" && (levelComplete || gameOver)) {
       event.preventDefault();
       restartLevel();
       return;
     }
-    if (levelComplete) {
+    if (levelComplete || gameOver) {
       return;
     }
     if (key === "e" && currentLevel === 2) {
@@ -1978,10 +2317,17 @@
 
   function renderFrame(timestamp, previousTimestamp) {
     const deltaSeconds = Math.min((timestamp - previousTimestamp) / 1000, 0.05);
-    if (!levelComplete) {
-      updateWorkers(deltaSeconds);
-      updateHazards(deltaSeconds);
-      updatePlayer(deltaSeconds);
+    if (!levelComplete && !gameOver) {
+      updateEmergencySystem(deltaSeconds);
+      if (!gameOver) {
+        updateWorkers(deltaSeconds);
+      }
+      if (!gameOver) {
+        updateHazards(deltaSeconds);
+      }
+      if (!gameOver) {
+        updatePlayer(deltaSeconds);
+      }
     }
     drawScene();
     requestAnimationFrame((nextTimestamp) =>
