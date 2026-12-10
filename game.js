@@ -30,6 +30,32 @@
       repaired: false,
     },
   ];
+  const WORKERS = [
+    {
+      id: "aisle-worker",
+      x: 560,
+      y: 286,
+      radius: 12,
+      speed: 54,
+      axis: "x",
+      minimum: 135,
+      maximum: 625,
+      direction: 1,
+      walkingTime: 0,
+    },
+    {
+      id: "inspection-worker",
+      x: 970,
+      y: 282,
+      radius: 12,
+      speed: 48,
+      axis: "y",
+      minimum: 264,
+      maximum: 326,
+      direction: 1,
+      walkingTime: 0,
+    },
+  ];
   const COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
   const PLAYER_RADIUS = 15;
   const PLAYER_SPEED = 220;
@@ -46,6 +72,7 @@
     "d",
   ]);
   const heldKeys = new Set();
+  let workerContactTime = 0;
   const player = {
     x: 640,
     y: 330,
@@ -289,6 +316,101 @@
     context.stroke();
   }
 
+  function drawWorkerRoutes() {
+    context.save();
+    context.setLineDash([8, 12]);
+    context.strokeStyle = "rgba(240, 94, 82, 0.22)";
+    context.lineWidth = 2;
+    for (const worker of WORKERS) {
+      context.beginPath();
+      if (worker.axis === "x") {
+        context.moveTo(worker.minimum, worker.y);
+        context.lineTo(worker.maximum, worker.y);
+      } else {
+        context.moveTo(worker.x, worker.minimum);
+        context.lineTo(worker.x, worker.maximum);
+      }
+      context.stroke();
+    }
+    context.restore();
+
+    context.fillStyle = "rgba(240, 126, 111, 0.58)";
+    context.font = "700 9px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.12em";
+    context.textAlign = "left";
+    context.fillText("PATROL A", 145, 270);
+    context.fillText("PATROL B", 984, 275);
+  }
+
+  function drawWorker(worker) {
+    const facingAngle =
+      worker.axis === "x"
+        ? (worker.direction > 0 ? Math.PI : -Math.PI) / 2
+        : worker.direction > 0
+          ? Math.PI
+          : 0;
+    const stride = Math.sin(worker.walkingTime * 13) * 1.5;
+
+    context.save();
+    context.translate(worker.x, worker.y);
+    context.rotate(facingAngle);
+
+    context.fillStyle = "rgba(5, 9, 10, 0.52)";
+    context.beginPath();
+    context.ellipse(1, 8, 14, 8, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.strokeStyle = "rgba(240, 94, 82, 0.8)";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.arc(0, 0, worker.radius + 3, 0, Math.PI * 2);
+    context.stroke();
+
+    context.fillStyle = "#18252b";
+    context.fillRect(-6, 6 + stride, 5, 7);
+    context.fillRect(1, 6 - stride, 5, 7);
+    context.fillStyle = "#aab7b9";
+    context.fillRect(-7, 11 + stride, 7, 3);
+    context.fillRect(0, 11 - stride, 7, 3);
+
+    context.fillStyle = "#25566a";
+    context.fillRect(-11, -5, 5, 11);
+    context.fillRect(6, -5, 5, 11);
+    context.fillStyle = "#367d91";
+    context.beginPath();
+    context.moveTo(-7, -8);
+    context.lineTo(7, -8);
+    context.lineTo(9, 4);
+    context.lineTo(6, 9);
+    context.lineTo(-6, 9);
+    context.lineTo(-9, 4);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = "#80b5b8";
+    context.lineWidth = 1;
+    context.stroke();
+
+    context.fillStyle = "#f1d36d";
+    context.fillRect(-7, -2, 14, 2);
+    context.fillStyle = "#c5b958";
+    context.beginPath();
+    context.ellipse(0, -9, 8, 6, 0, Math.PI, Math.PI * 2);
+    context.fill();
+    context.fillRect(-9, -10, 18, 2);
+    context.fillStyle = "#f05e52";
+    context.beginPath();
+    context.arc(0, -16, 3, 0, Math.PI * 2);
+    context.fill();
+
+    context.restore();
+  }
+
+  function drawWorkers() {
+    for (const worker of WORKERS) {
+      drawWorker(worker);
+    }
+  }
+
   function drawRepairMachine(machine) {
     const centerX = machine.x + machine.width / 2;
     const centerY = machine.y + machine.height / 2;
@@ -449,6 +571,7 @@
     drawHazardStripe(1210, 315, 8, 104, 8);
 
     drawAisleMarkings();
+    drawWorkerRoutes();
     for (const obstacle of STATIC_OBSTACLES) {
       drawStaticObstacle(obstacle);
     }
@@ -534,6 +657,18 @@
       : { x: horizontal / magnitude, y: vertical / magnitude };
   }
 
+  function getWorkerCollision(x, y) {
+    return WORKERS.find((worker) => {
+      const combinedRadius = PLAYER_RADIUS + worker.radius;
+      const distanceX = x - worker.x;
+      const distanceY = y - worker.y;
+      return (
+        distanceX * distanceX + distanceY * distanceY <
+        combinedRadius * combinedRadius
+      );
+    });
+  }
+
   function intersectsStaticObstacle(x, y) {
     return COLLISION_OBSTACLES.some((obstacle) => {
       const closestX = Math.max(
@@ -553,6 +688,54 @@
     });
   }
 
+  function canPlayerOccupy(x, y) {
+    if (intersectsStaticObstacle(x, y)) {
+      return false;
+    }
+    if (getWorkerCollision(x, y)) {
+      workerContactTime = 0.7;
+      return false;
+    }
+    return true;
+  }
+
+  function updateWorkers(deltaSeconds) {
+    workerContactTime = Math.max(0, workerContactTime - deltaSeconds);
+
+    for (const worker of WORKERS) {
+      const nextX =
+        worker.axis === "x"
+          ? worker.x + worker.direction * worker.speed * deltaSeconds
+          : worker.x;
+      const nextY =
+        worker.axis === "y"
+          ? worker.y + worker.direction * worker.speed * deltaSeconds
+          : worker.y;
+      const nextPosition = worker.axis === "x" ? nextX : nextY;
+
+      if (nextPosition < worker.minimum || nextPosition > worker.maximum) {
+        worker.direction *= -1;
+        continue;
+      }
+
+      const distanceX = player.x - nextX;
+      const distanceY = player.y - nextY;
+      const combinedRadius = PLAYER_RADIUS + worker.radius;
+      if (
+        distanceX * distanceX + distanceY * distanceY <
+        combinedRadius * combinedRadius
+      ) {
+        worker.direction *= -1;
+        workerContactTime = 0.7;
+        continue;
+      }
+
+      worker.x = nextX;
+      worker.y = nextY;
+      worker.walkingTime += deltaSeconds;
+    }
+  }
+
   function updatePlayer(deltaSeconds) {
     const movement = getMovementVector();
     if (movement.x === 0 && movement.y === 0) {
@@ -568,7 +751,7 @@
           player.x + movement.x * PLAYER_SPEED * deltaSeconds
         )
       );
-      if (!intersectsStaticObstacle(nextX, player.y)) {
+      if (canPlayerOccupy(nextX, player.y)) {
         player.x = nextX;
       }
 
@@ -579,7 +762,7 @@
           player.y + movement.y * PLAYER_SPEED * deltaSeconds
         )
       );
-      if (!intersectsStaticObstacle(player.x, nextY)) {
+      if (canPlayerOccupy(player.x, nextY)) {
         player.y = nextY;
       }
     }
@@ -592,6 +775,47 @@
       );
       machine.repaired = machine.repairProgress === 1;
     }
+  }
+
+  function drawWorkerContactAlert() {
+    if (workerContactTime === 0) {
+      return;
+    }
+
+    const alertWidth = 154;
+    const alertHeight = 24;
+    const alertX = Math.max(
+      12,
+      Math.min(LOGICAL_WIDTH - alertWidth - 12, player.x - alertWidth / 2)
+    );
+    const alertY = Math.max(148, player.y - 48);
+    context.fillStyle = "rgba(46, 20, 20, 0.94)";
+    context.fillRect(alertX, alertY, alertWidth, alertHeight);
+    context.strokeStyle = "#f05e52";
+    context.lineWidth = 1;
+    context.strokeRect(
+      alertX + 0.5,
+      alertY + 0.5,
+      alertWidth - 1,
+      alertHeight - 1
+    );
+    context.fillStyle = "#ffb5a8";
+    context.font = "700 10px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.12em";
+    context.textAlign = "center";
+    context.fillText(
+      "WORKER CONTACT  /  KEEP CLEAR",
+      alertX + alertWidth / 2,
+      alertY + 15
+    );
+  }
+
+  function drawScene() {
+    drawFactoryEnvironment();
+    drawWorkers();
+    drawRepairHud();
+    drawPlayer();
+    drawWorkerContactAlert();
   }
 
   function getNearbyMachine() {
@@ -624,10 +848,9 @@
 
   function renderFrame(timestamp, previousTimestamp) {
     const deltaSeconds = Math.min((timestamp - previousTimestamp) / 1000, 0.05);
+    updateWorkers(deltaSeconds);
     updatePlayer(deltaSeconds);
-    drawFactoryEnvironment();
-    drawRepairHud();
-    drawPlayer();
+    drawScene();
     requestAnimationFrame((nextTimestamp) =>
       renderFrame(nextTimestamp, timestamp)
     );
@@ -647,9 +870,7 @@
       0,
       0
     );
-    drawFactoryEnvironment();
-    drawRepairHud();
-    drawPlayer();
+    drawScene();
   }
 
   window.addEventListener("keydown", handleKeyDown);
