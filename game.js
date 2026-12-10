@@ -22,9 +22,22 @@
   const MACHINES = [
     {
       id: "press-01",
+      shortLabel: "P-01",
+      name: "PNEUMATIC PRESS",
       x: 690,
       y: 300,
       width: 82,
+      height: 70,
+      repairProgress: 0,
+      repaired: false,
+    },
+    {
+      id: "generator-02",
+      shortLabel: "G-02",
+      name: "COOLANT GENERATOR",
+      x: 150,
+      y: 265,
+      width: 74,
       height: 70,
       repairProgress: 0,
       repaired: false,
@@ -34,12 +47,12 @@
     {
       id: "aisle-worker",
       x: 560,
-      y: 286,
+      y: 340,
       radius: 12,
       speed: 54,
       axis: "x",
-      minimum: 135,
-      maximum: 625,
+      minimum: 280,
+      maximum: 600,
       direction: 1,
       walkingTime: 0,
     },
@@ -56,6 +69,11 @@
       walkingTime: 0,
     },
   ];
+  const WORKER_STARTS = WORKERS.map((worker) => ({
+    x: worker.x,
+    y: worker.y,
+    direction: worker.direction,
+  }));
   const COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
   const PLAYER_RADIUS = 15;
   const PLAYER_SPEED = 220;
@@ -73,6 +91,7 @@
   ]);
   const heldKeys = new Set();
   let workerContactTime = 0;
+  let levelComplete = false;
   const player = {
     x: 640,
     y: 330,
@@ -338,8 +357,8 @@
     context.font = "700 9px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
     context.textAlign = "left";
-    context.fillText("PATROL A", 145, 270);
-    context.fillText("PATROL B", 984, 275);
+    context.fillText("PATROL A", 145, WORKERS[0].y - 16);
+    context.fillText("PATROL B", 984, WORKERS[1].minimum + 11);
   }
 
   function drawWorker(worker) {
@@ -483,7 +502,7 @@
     context.fillStyle = "rgba(204, 224, 218, 0.62)";
     context.font = "600 9px Segoe UI, Arial, sans-serif";
     context.textAlign = "center";
-    context.fillText("P-01", centerX, machine.y + machine.height - 5);
+    context.fillText(machine.shortLabel, centerX, machine.y + machine.height - 5);
 
     context.fillStyle = statusColor;
     context.beginPath();
@@ -492,65 +511,81 @@
   }
 
   function drawRepairHud() {
-    const machine = MACHINES[0];
-    const nearby = getNearbyMachine() === machine;
-    const panelX = 428;
-    const panelY = 91;
-    const panelWidth = 424;
+    const repairedCount = MACHINES.filter((machine) => machine.repaired).length;
+    const nearbyMachine = getNearbyMachine();
+    const panelX = 356;
+    const panelY = 85;
+    const panelWidth = 568;
 
     context.fillStyle = "rgba(11, 18, 21, 0.9)";
-    context.fillRect(panelX, panelY, panelWidth, 43);
+    context.fillRect(panelX, panelY, panelWidth, 57);
     context.strokeStyle = "rgba(149, 171, 173, 0.42)";
     context.lineWidth = 1;
-    context.strokeRect(panelX + 0.5, panelY + 0.5, panelWidth - 1, 42);
-    context.fillStyle = machine.repaired ? "#62c9d2" : "#ffb52e";
-    context.fillRect(panelX, panelY, 3, 43);
+    context.strokeRect(panelX + 0.5, panelY + 0.5, panelWidth - 1, 56);
+    context.fillStyle = levelComplete ? "#62c9d2" : "#ffb52e";
+    context.fillRect(panelX, panelY, 3, 57);
 
     context.textAlign = "left";
     context.fillStyle = "#dce4e3";
-    context.font = "700 16px Segoe UI, Arial, sans-serif";
+    context.font = "700 12px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
-    context.fillText("PNEUMATIC PRESS  /  TARGET 01", panelX + 14, panelY + 15);
-
+    context.fillText("LEVEL 01  /  REPAIR OBJECTIVES", panelX + 14, panelY + 14);
     context.textAlign = "right";
-    context.fillStyle = machine.repaired
-      ? "#62c9d2"
-      : nearby
-        ? "#ffcf70"
-        : "#f08070";
-    context.font = "700 13px Segoe UI, Arial, sans-serif";
+    context.fillStyle = levelComplete ? "#62c9d2" : "#dce4e3";
+    context.font = "700 11px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.08em";
     context.fillText(
-      machine.repaired
-        ? "REPAIRED"
-        : nearby
-          ? "HOLD E TO REPAIR"
-          : "FAULT  /  APPROACH",
+      `${repairedCount} / ${MACHINES.length} REPAIRED`,
       panelX + panelWidth - 14,
-      panelY + 15
+      panelY + 14
     );
 
-    const progressX = panelX + 14;
-    const progressY = panelY + 25;
-    const progressWidth = panelWidth - 28;
-    context.fillStyle = "#263238";
-    context.fillRect(progressX, progressY, progressWidth, 8);
-    context.fillStyle = machine.repaired ? "#62c9d2" : "#ffb52e";
-    context.fillRect(
-      progressX,
-      progressY,
-      progressWidth * machine.repairProgress,
-      8
-    );
-    context.fillStyle = "#96a5a7";
-    context.font = "600 10px Segoe UI, Arial, sans-serif";
-    context.textAlign = "right";
-    context.letterSpacing = "0.08em";
-    context.fillText(
-      `${Math.round(machine.repairProgress * 100)}%`,
-      panelX + panelWidth - 14,
-      panelY + 39
-    );
+    MACHINES.forEach((machine, index) => {
+      const rowY = panelY + 22 + index * 17;
+      const isNearby = nearbyMachine === machine;
+      context.textAlign = "left";
+      context.fillStyle = machine.repaired ? "#62c9d2" : "#c5d0d1";
+      context.font = "700 9px Segoe UI, Arial, sans-serif";
+      context.fillText(machine.name, panelX + 14, rowY + 8);
+
+      const progressX = panelX + 190;
+      const progressWidth = 190;
+      context.fillStyle = "#263238";
+      context.fillRect(progressX, rowY + 1, progressWidth, 6);
+      context.fillStyle = machine.repaired ? "#62c9d2" : "#ffb52e";
+      context.fillRect(
+        progressX,
+        rowY + 1,
+        progressWidth * machine.repairProgress,
+        6
+      );
+
+      context.fillStyle = "#96a5a7";
+      context.font = "600 8px Segoe UI, Arial, sans-serif";
+      context.textAlign = "left";
+      context.fillText(
+        `${Math.round(machine.repairProgress * 100)}%`,
+        progressX + progressWidth + 8,
+        rowY + 8
+      );
+
+      context.fillStyle = machine.repaired
+        ? "#62c9d2"
+        : isNearby
+          ? "#ffcf70"
+          : "#f08070";
+      context.font = "700 8px Segoe UI, Arial, sans-serif";
+      context.textAlign = "right";
+      context.fillText(
+        machine.repaired
+          ? "REPAIRED"
+          : isNearby
+            ? "HOLD E"
+            : "FAULT / APPROACH",
+        panelX + panelWidth - 14,
+        rowY + 8
+      );
+    });
   }
 
   function drawFactoryEnvironment() {
@@ -775,6 +810,9 @@
       );
       machine.repaired = machine.repairProgress === 1;
     }
+    if (MACHINES.every((target) => target.repaired)) {
+      levelComplete = true;
+    }
   }
 
   function drawWorkerContactAlert() {
@@ -810,12 +848,110 @@
     );
   }
 
+  function drawTutorialMessage() {
+    if (levelComplete) {
+      return;
+    }
+
+    const panelX = 82;
+    const panelY = 562;
+    const panelWidth = 340;
+    const panelHeight = 54;
+    context.fillStyle = "rgba(11, 18, 21, 0.88)";
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
+    context.strokeStyle = "rgba(149, 171, 173, 0.38)";
+    context.lineWidth = 1;
+    context.strokeRect(
+      panelX + 0.5,
+      panelY + 0.5,
+      panelWidth - 1,
+      panelHeight - 1
+    );
+    context.fillStyle = "#ffb52e";
+    context.font = "700 10px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.12em";
+    context.textAlign = "left";
+    context.fillText("SHIFT BRIEFING  /  LEVEL 01", panelX + 10, panelY + 15);
+    context.fillStyle = "#c4cecf";
+    context.font = "600 9px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.02em";
+    context.fillText(
+      "Repair both targets. Hold E nearby; keep clear of patrols.",
+      panelX + 10,
+      panelY + 34
+    );
+  }
+
+  function drawLevelCompleteOverlay() {
+    if (!levelComplete) {
+      return;
+    }
+
+    const panelX = 365;
+    const panelY = 252;
+    const panelWidth = 550;
+    const panelHeight = 216;
+    context.fillStyle = "rgba(5, 9, 12, 0.7)";
+    context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    context.fillStyle = "rgba(15, 25, 30, 0.97)";
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
+    context.strokeStyle = "#ffb52e";
+    context.lineWidth = 2;
+    context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+    context.textAlign = "center";
+    context.fillStyle = "#62c9d2";
+    context.font = "700 14px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.2em";
+    context.fillText("LEVEL 01  /  COMPLETE", LOGICAL_WIDTH / 2, panelY + 45);
+    context.fillStyle = "#edf1ef";
+    context.font = "800 34px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.06em";
+    context.fillText("SHIFT SECURED", LOGICAL_WIDTH / 2, panelY + 102);
+    context.fillStyle = "#aab7b9";
+    context.font = "500 14px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.04em";
+    context.fillText(
+      "Both damaged machines have been restored.",
+      LOGICAL_WIDTH / 2,
+      panelY + 137
+    );
+    context.fillStyle = "#ffcf70";
+    context.font = "700 12px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.12em";
+    context.fillText("PRESS R TO REPLAY LEVEL 01", LOGICAL_WIDTH / 2, panelY + 180);
+  }
+
   function drawScene() {
     drawFactoryEnvironment();
     drawWorkers();
     drawRepairHud();
+    drawTutorialMessage();
     drawPlayer();
     drawWorkerContactAlert();
+    drawLevelCompleteOverlay();
+  }
+
+  function restartLevel() {
+    levelComplete = false;
+    player.x = 640;
+    player.y = 330;
+    player.facingX = 0;
+    player.facingY = -1;
+    player.walkingTime = 0;
+    heldKeys.clear();
+    workerContactTime = 0;
+
+    MACHINES.forEach((machine) => {
+      machine.repairProgress = 0;
+      machine.repaired = false;
+    });
+    WORKERS.forEach((worker, index) => {
+      worker.x = WORKER_STARTS[index].x;
+      worker.y = WORKER_STARTS[index].y;
+      worker.direction = WORKER_STARTS[index].direction;
+      worker.walkingTime = 0;
+    });
   }
 
   function getNearbyMachine() {
@@ -836,6 +972,14 @@
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
+    if (key === "r" && levelComplete) {
+      event.preventDefault();
+      restartLevel();
+      return;
+    }
+    if (levelComplete) {
+      return;
+    }
     if (MOVEMENT_KEYS.has(key) || key === "e") {
       event.preventDefault();
       heldKeys.add(key);
@@ -848,8 +992,10 @@
 
   function renderFrame(timestamp, previousTimestamp) {
     const deltaSeconds = Math.min((timestamp - previousTimestamp) / 1000, 0.05);
-    updateWorkers(deltaSeconds);
-    updatePlayer(deltaSeconds);
+    if (!levelComplete) {
+      updateWorkers(deltaSeconds);
+      updatePlayer(deltaSeconds);
+    }
     drawScene();
     requestAnimationFrame((nextTimestamp) =>
       renderFrame(nextTimestamp, timestamp)
