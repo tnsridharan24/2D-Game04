@@ -160,6 +160,106 @@
         },
       ],
     },
+    3: {
+      name: "ASSEMBLY ANNEX",
+      spawn: { x: 640, y: 360 },
+      obstacles: [
+        { x: 130, y: 150, width: 160, height: 75, type: "rack" },
+        { x: 370, y: 160, width: 68, height: 95, type: "column" },
+        { x: 785, y: 155, width: 128, height: 90, type: "crate" },
+        { x: 1000, y: 150, width: 160, height: 75, type: "rack" },
+        { x: 125, y: 385, width: 120, height: 94, type: "crate" },
+        { x: 310, y: 400, width: 155, height: 78, type: "rack" },
+        { x: 550, y: 410, width: 78, height: 100, type: "column" },
+        { x: 760, y: 390, width: 168, height: 84, type: "rack" },
+        { x: 1040, y: 390, width: 120, height: 90, type: "crate" },
+        { x: 260, y: 548, width: 150, height: 60, type: "crate" },
+        { x: 515, y: 548, width: 150, height: 60, type: "crate" },
+        { x: 780, y: 548, width: 150, height: 60, type: "crate" },
+        { x: 1010, y: 548, width: 150, height: 60, type: "crate" },
+      ],
+      machines: [
+        {
+          id: "assembly-press-01",
+          shortLabel: "A-01",
+          name: "ASSEMBLY PRESS",
+          x: 160,
+          y: 260,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "hydraulic-02",
+          shortLabel: "H-02",
+          name: "HYDRAULIC PUMP",
+          x: 600,
+          y: 250,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "conveyor-03",
+          shortLabel: "C-03",
+          name: "CONVEYOR DRIVE",
+          x: 1060,
+          y: 260,
+          width: 82,
+          height: 70,
+        },
+      ],
+      workers: [
+        {
+          id: "annex-loop-worker",
+          pattern: "waypoint-loop",
+          x: 300,
+          y: 260,
+          radius: 12,
+          speed: 64,
+          waypointIndex: 1,
+          facingX: 1,
+          facingY: 0,
+          waypoints: [
+            { x: 300, y: 260 },
+            { x: 360, y: 260 },
+            { x: 360, y: 350 },
+            { x: 300, y: 350 },
+          ],
+        },
+        {
+          id: "central-patrol-worker",
+          pattern: "pause-patrol",
+          x: 730,
+          y: 270,
+          radius: 12,
+          speed: 56,
+          axis: "y",
+          minimum: 250,
+          maximum: 350,
+          direction: 1,
+          pauseDuration: 0.4,
+          pauseRemaining: 0,
+          facingX: 0,
+          facingY: 1,
+        },
+        {
+          id: "east-patrol-worker",
+          pattern: "pause-patrol",
+          x: 940,
+          y: 350,
+          radius: 12,
+          speed: 58,
+          axis: "x",
+          minimum: 940,
+          maximum: 1015,
+          direction: -1,
+          pauseDuration: 0.35,
+          pauseRemaining: 0,
+          facingX: -1,
+          facingY: 0,
+        },
+      ],
+      hazards: [],
+    },
   };
   let currentLevel = 1;
   let STATIC_OBSTACLES = LEVEL_CONFIGS[1].obstacles;
@@ -432,13 +532,20 @@
       context.lineTo(392, 530);
       context.moveTo(888, 260);
       context.lineTo(888, 530);
-    } else {
+    } else if (currentLevel === 2) {
       context.moveTo(470, 266);
       context.lineTo(470, 498);
       context.moveTo(810, 266);
       context.lineTo(810, 498);
       context.moveTo(470, 382);
       context.lineTo(810, 382);
+    } else {
+      for (const aisleX of [285, 500, 780, 995]) {
+        context.moveTo(aisleX, 245);
+        context.lineTo(aisleX, 525);
+      }
+      context.moveTo(285, 382);
+      context.lineTo(995, 382);
     }
     context.stroke();
     context.restore();
@@ -448,15 +555,21 @@
     context.letterSpacing = "0.16em";
     context.textAlign = "center";
     context.fillText(
-      currentLevel === 1 ? "SERVICE AISLE" : "CROSS-BAY WALKWAY",
+      currentLevel === 1
+        ? "SERVICE AISLE"
+        : currentLevel === 2
+          ? "CROSS-BAY WALKWAY"
+          : "ASSEMBLY TRANSIT",
       640,
-      currentLevel === 1 ? 310 : 368
+      currentLevel === 1 ? 310 : currentLevel === 2 ? 368 : 376
     );
     context.strokeStyle = "rgba(207, 218, 210, 0.25)";
     context.lineWidth = 1;
     context.beginPath();
-    context.moveTo(540, currentLevel === 1 ? 322 : 380);
-    context.lineTo(740, currentLevel === 1 ? 322 : 380);
+    const aisleLabelY =
+      currentLevel === 1 ? 322 : currentLevel === 2 ? 380 : 388;
+    context.moveTo(540, aisleLabelY);
+    context.lineTo(740, aisleLabelY);
     context.stroke();
   }
 
@@ -488,17 +601,26 @@
     context.fillStyle = "rgba(240, 126, 111, 0.58)";
     context.font = "700 9px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
-    context.textAlign = "left";
-    if (WORKERS[0].pattern === "waypoint-loop") {
-      context.fillText(
-        "LOOP PATROL",
-        WORKERS[0].waypoints[0].x,
-        WORKERS[0].waypoints[0].y - 14
-      );
-    } else {
-      context.fillText("PATROL A", 145, WORKERS[0].y - 16);
-    }
-    context.fillText("PATROL B", 984, WORKERS[1].minimum + 11);
+    WORKERS.forEach((worker, index) => {
+      let labelX;
+      let labelY;
+      let label;
+      if (worker.pattern === "waypoint-loop") {
+        labelX = worker.waypoints[0].x;
+        labelY = worker.waypoints[0].y - 14;
+        label = `LOOP ${String.fromCharCode(65 + index)}`;
+      } else if (worker.axis === "x") {
+        labelX = worker.minimum;
+        labelY = worker.y - 14;
+        label = `PATROL ${String.fromCharCode(65 + index)}`;
+      } else {
+        labelX = worker.x + 14;
+        labelY = worker.minimum + 11;
+        label = `PATROL ${String.fromCharCode(65 + index)}`;
+      }
+      context.textAlign = "left";
+      context.fillText(label, labelX, labelY);
+    });
   }
 
   function drawWorker(worker) {
@@ -708,16 +830,23 @@
     const repairedCount = MACHINES.filter((machine) => machine.repaired).length;
     const nearbyMachine = getNearbyMachine();
     const panelX = 356;
-    const panelY = 85;
+    const panelY = MACHINES.length > 2 ? 76 : 85;
     const panelWidth = 568;
+    const panelHeight = MACHINES.length > 2 ? 72 : 57;
+    const rowSpacing = MACHINES.length > 2 ? 14 : 17;
 
     context.fillStyle = "rgba(11, 18, 21, 0.9)";
-    context.fillRect(panelX, panelY, panelWidth, 57);
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
     context.strokeStyle = "rgba(149, 171, 173, 0.42)";
     context.lineWidth = 1;
-    context.strokeRect(panelX + 0.5, panelY + 0.5, panelWidth - 1, 56);
+    context.strokeRect(
+      panelX + 0.5,
+      panelY + 0.5,
+      panelWidth - 1,
+      panelHeight - 1
+    );
     context.fillStyle = levelComplete ? "#62c9d2" : "#ffb52e";
-    context.fillRect(panelX, panelY, 3, 57);
+    context.fillRect(panelX, panelY, 3, panelHeight);
 
     context.textAlign = "left";
     context.fillStyle = "#dce4e3";
@@ -739,7 +868,7 @@
     );
 
     MACHINES.forEach((machine, index) => {
-      const rowY = panelY + 22 + index * 17;
+      const rowY = panelY + 22 + index * rowSpacing;
       const isNearby = nearbyMachine === machine;
       context.textAlign = "left";
       context.fillStyle = machine.repaired ? "#62c9d2" : "#c5d0d1";
@@ -917,7 +1046,11 @@
     context.fillText("FIXED STRUCTURES  /  KEEP CLEAR", 88, 625);
     context.textAlign = "right";
     context.fillText(
-      currentLevel === 1 ? "FLOOR ZONE 01" : "GENERATOR HALL / ZONE 02",
+      currentLevel === 1
+        ? "FLOOR ZONE 01"
+        : currentLevel === 2
+          ? "GENERATOR HALL / ZONE 02"
+          : "ASSEMBLY ANNEX / ZONE 03",
       1192,
       625
     );
@@ -1254,7 +1387,7 @@
 
     const machine = getNearbyMachine();
     if (
-      currentLevel === 1 &&
+      currentLevel !== 2 &&
       machine &&
       heldKeys.has("e") &&
       !machine.repaired
@@ -1267,7 +1400,7 @@
     }
     if (!levelComplete && MACHINES.every((target) => target.repaired)) {
       levelComplete = true;
-      levelLabel.textContent = `BUILD 11.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 12.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -1372,7 +1505,11 @@
     context.letterSpacing = "0.12em";
     context.textAlign = "left";
     context.fillText(
-      `${currentLevel === 1 ? "SHIFT" : "CROSS-BAY"} BRIEFING  /  LEVEL 0${currentLevel}`,
+      currentLevel === 1
+        ? "SHIFT BRIEFING  /  LEVEL 01"
+        : currentLevel === 2
+          ? "CROSS-BAY BRIEFING  /  LEVEL 02"
+          : "ASSEMBLY BRIEFING  /  LEVEL 03",
       panelX + 10,
       panelY + 15
     );
@@ -1382,7 +1519,9 @@
     context.fillText(
       currentLevel === 1
         ? "Repair both targets. Hold E nearby; keep clear of patrols."
-        : "Tap E in the cyan timing zone. Misses reduce repair progress.",
+        : currentLevel === 2
+          ? "Tap E in the cyan timing zone. Misses reduce repair progress."
+          : "Repair all three systems. Hold E nearby and navigate the aisles.",
       panelX + 10,
       panelY + 34
     );
@@ -1424,7 +1563,9 @@
     context.fillText(
       currentLevel === 1
         ? "Both damaged machines have been restored."
-        : "Both cross-bay repair targets have been restored.",
+        : currentLevel === 2
+          ? "Both cross-bay repair targets have been restored."
+          : "All three assembly line systems are back online.",
       LOGICAL_WIDTH / 2,
       panelY + 137
     );
@@ -1448,7 +1589,9 @@
     context.fillText(
       currentLevel === 1
         ? "PRESS N FOR LEVEL 02  /  R TO REPLAY"
-        : "PRESS R TO REPLAY LEVEL 02",
+        : currentLevel === 2
+          ? "PRESS N FOR LEVEL 03  /  R TO REPLAY"
+          : "PRESS R TO REPLAY LEVEL 03",
       LOGICAL_WIDTH / 2,
       panelY + (currentLevel === 2 ? 194 : 180)
     );
@@ -1502,7 +1645,7 @@
     repairTimingTime = 0;
     levelComplete = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 11.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 12.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
@@ -1527,9 +1670,9 @@
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (levelComplete && key === "n" && currentLevel === 1) {
+    if (levelComplete && key === "n" && currentLevel < 3) {
       event.preventDefault();
-      loadLevel(2);
+      loadLevel(currentLevel + 1);
       return;
     }
     if (key === "r" && levelComplete) {
