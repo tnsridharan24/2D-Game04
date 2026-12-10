@@ -768,17 +768,11 @@
       );
 
       if (currentLevel === 2) {
-        const accuracy =
-          machine.precisionAttempts === 0
-            ? "--"
-            : `${Math.round(
-                (machine.precisionHits / machine.precisionAttempts) * 100
-              )}%`;
         context.fillStyle = "#96a5a7";
         context.font = "700 8px Segoe UI, Arial, sans-serif";
         context.textAlign = "left";
         context.fillText(
-          `ACC ${accuracy}`,
+          `ACC ${formatPrecisionAccuracy(machine)}`,
           progressX + progressWidth + 45,
           rowY + 8
         );
@@ -807,6 +801,16 @@
         rowY + 8
       );
     });
+  }
+
+  function formatPrecisionAccuracy(machine) {
+    if (machine.precisionAttempts === 0) {
+      return "--";
+    }
+
+    return `${Math.round(
+      (machine.precisionHits / machine.precisionAttempts) * 100
+    )}%`;
   }
 
   function drawPrecisionGauge(machine) {
@@ -1263,7 +1267,7 @@
     }
     if (!levelComplete && MACHINES.every((target) => target.repaired)) {
       levelComplete = true;
-      levelLabel.textContent = `BUILD 10.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 11.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -1424,6 +1428,20 @@
       LOGICAL_WIDTH / 2,
       panelY + 137
     );
+    if (currentLevel === 2) {
+      const accuracySummary = MACHINES.map(
+        (machine) =>
+          `${machine.shortLabel} ACC ${formatPrecisionAccuracy(machine)}`
+      ).join("   /   ");
+      context.fillStyle = "#62c9d2";
+      context.font = "700 11px Segoe UI, Arial, sans-serif";
+      context.letterSpacing = "0.08em";
+      context.fillText(
+        accuracySummary,
+        LOGICAL_WIDTH / 2,
+        panelY + 164
+      );
+    }
     context.fillStyle = "#ffcf70";
     context.font = "700 12px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
@@ -1432,7 +1450,7 @@
         ? "PRESS N FOR LEVEL 02  /  R TO REPLAY"
         : "PRESS R TO REPLAY LEVEL 02",
       LOGICAL_WIDTH / 2,
-      panelY + 180
+      panelY + (currentLevel === 2 ? 194 : 180)
     );
   }
 
@@ -1484,7 +1502,7 @@
     repairTimingTime = 0;
     levelComplete = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 10.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 11.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
