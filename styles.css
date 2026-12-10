@@ -111,6 +111,49 @@ body {
   box-shadow: 0 28px 80px rgb(0 0 0 / 44%), 0 0 0 5px rgb(255 255 255 / 1.5%);
 }
 
+.game-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 4px 0;
+}
+
+.game-action {
+  min-width: 88px;
+  min-height: 32px;
+  padding: 7px 11px;
+  border: 1px solid #35444b;
+  background: rgb(18 27 32 / 88%);
+  color: #cbd5d6;
+  font: 700 9px "Segoe UI", Arial, sans-serif;
+  letter-spacing: 0.13em;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.game-action:hover:not(:disabled) {
+  border-color: var(--amber);
+  background: #1b292e;
+  color: #fff0cf;
+}
+
+.game-action:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.game-action:active:not(:disabled) {
+  background: #25343a;
+}
+
+.game-action:disabled {
+  color: #657177;
+  cursor: not-allowed;
+}
+
 .canvas-wrap {
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -191,7 +234,9 @@ body {
 
 .control-hint {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  row-gap: 6px;
   color: #aab5ba;
   font-size: 9px;
   font-weight: 700;
@@ -228,6 +273,15 @@ body {
     min-height: 42px;
   }
 
+  .game-actions {
+    padding-top: 6px;
+  }
+
+  .game-action {
+    min-height: 30px;
+    padding: 6px 9px;
+  }
+
   .brand-name {
     font-size: 11px;
   }
@@ -260,6 +314,7 @@ body {
   }
 
   .control-hint {
+    max-width: 100%;
     font-size: 8px;
   }
 }
@@ -273,6 +328,17 @@ body {
     50% {
       opacity: 0.45;
       box-shadow: 0 0 3px rgb(98 201 210 / 45%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
     }
   }
 }

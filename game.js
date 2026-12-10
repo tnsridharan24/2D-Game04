@@ -634,6 +634,7 @@
   let emergencyAlertText = "";
   let gameOver = false;
   let gameOverReason = "";
+  let isPaused = false;
   let COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
   const PLAYER_RADIUS = 15;
   const PLAYER_SPEED = 220;
@@ -674,12 +675,20 @@
   const context = canvas?.getContext("2d");
   const facilityLabel = document.querySelector(".frame-label-left");
   const levelLabel = document.querySelector(".frame-label-right");
+  const pauseButton = document.querySelector("#pause-button");
+  const restartButton = document.querySelector("#restart-button");
 
   if (!(canvas instanceof HTMLCanvasElement) || !context) {
     throw new Error("Unable to initialize the game canvas.");
   }
   if (!facilityLabel || !levelLabel) {
     throw new Error("Unable to initialize the game status labels.");
+  }
+  if (
+    !(pauseButton instanceof HTMLButtonElement) ||
+    !(restartButton instanceof HTMLButtonElement)
+  ) {
+    throw new Error("Unable to initialize the game controls.");
   }
 
   function drawFloor() {
@@ -1815,7 +1824,9 @@
   function finishGame(reason) {
     gameOver = true;
     gameOverReason = reason;
-    levelLabel.textContent = `BUILD 18.00  /  LEVEL 0${currentLevel} FAILED`;
+    isPaused = false;
+    syncGameControls();
+    levelLabel.textContent = `BUILD 19.00  /  LEVEL 0${currentLevel} FAILED`;
     recordBestScore();
   }
 
@@ -2142,7 +2153,8 @@
       RESUME_SCORE = campaignVictory ? LEVEL_START_SCORE : SCORE;
       BEST_SCORE = Math.max(BEST_SCORE, SCORE);
       saveCampaignProgress();
-      levelLabel.textContent = `BUILD 18.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 19.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      syncGameControls();
     }
   }
 
@@ -2236,7 +2248,7 @@
   }
 
   function drawTutorialMessage() {
-    if (levelComplete || gameOver) {
+    if (levelComplete || gameOver || isPaused) {
       return;
     }
 
@@ -2430,6 +2442,54 @@
     );
   }
 
+  function drawPausedOverlay() {
+    if (!isPaused) {
+      return;
+    }
+
+    const panelX = 390;
+    const panelY = 270;
+    const panelWidth = 500;
+    const panelHeight = 180;
+    context.fillStyle = "rgba(5, 9, 12, 0.72)";
+    context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    context.fillStyle = "rgba(15, 25, 30, 0.98)";
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
+    context.strokeStyle = "#62c9d2";
+    context.lineWidth = 2;
+    context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+    context.textAlign = "center";
+    context.fillStyle = "#62c9d2";
+    context.font = "700 13px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.2em";
+    context.fillText("SHIFT PAUSED", LOGICAL_WIDTH / 2, panelY + 45);
+    context.fillStyle = "#edf1ef";
+    context.font = "700 12px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.fillText(
+      "P OR ESC  /  RESUME",
+      LOGICAL_WIDTH / 2,
+      panelY + 91
+    );
+    context.fillStyle = "#aab7b9";
+    context.font = "600 10px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.06em";
+    context.fillText(
+      "R RESTARTS THIS LEVEL  /  OR USE THE RESTART CONTROL",
+      LOGICAL_WIDTH / 2,
+      panelY + 125
+    );
+    context.fillStyle = "#ffcf70";
+    context.font = "700 10px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.fillText(
+      `RUN SCORE ${SCORE}  /  BEST ${BEST_SCORE}`,
+      LOGICAL_WIDTH / 2,
+      panelY + 153
+    );
+  }
+
   function drawGameOverOverlay() {
     if (!gameOver) {
       return;
@@ -2493,6 +2553,7 @@
     drawWorkerContactAlert();
     drawLevelCompleteOverlay();
     drawVictoryOverlay();
+    drawPausedOverlay();
     drawGameOverOverlay();
   }
 
@@ -2586,6 +2647,24 @@
     }
   }
 
+  function syncGameControls() {
+    pauseButton.disabled = levelComplete || gameOver;
+    pauseButton.textContent = isPaused ? "RESUME" : "PAUSE";
+    pauseButton.setAttribute("aria-label", isPaused ? "Resume game" : "Pause game");
+    pauseButton.setAttribute("aria-pressed", String(isPaused));
+  }
+
+  function togglePause() {
+    if (levelComplete || gameOver) {
+      return;
+    }
+
+    isPaused = !isPaused;
+    heldKeys.clear();
+    syncGameControls();
+    drawScene();
+  }
+
   function loadLevel(level) {
     const config = LEVEL_CONFIGS[level];
     if (!config) {
@@ -2631,6 +2710,7 @@
     emergencyAlertText = "";
     gameOver = false;
     gameOverReason = "";
+    isPaused = false;
     campaignVictory = false;
     COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
 
@@ -2648,7 +2728,8 @@
     levelComplete = false;
     LEVEL_START_SCORE = SCORE;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 18.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 19.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    syncGameControls();
     saveCampaignProgress();
   }
 
@@ -2689,12 +2770,19 @@
       }
       return;
     }
-    if (key === "r" && (levelComplete || gameOver)) {
+    if (key === "r") {
       event.preventDefault();
       restartLevel();
       return;
     }
-    if (levelComplete || gameOver) {
+    if (key === "p" || key === "escape") {
+      if (!levelComplete && !gameOver) {
+        event.preventDefault();
+        togglePause();
+      }
+      return;
+    }
+    if (levelComplete || gameOver || isPaused) {
       return;
     }
     if (key === "e" && currentLevel === 2) {
@@ -2716,7 +2804,7 @@
 
   function renderFrame(timestamp, previousTimestamp) {
     const deltaSeconds = Math.min((timestamp - previousTimestamp) / 1000, 0.05);
-    if (!levelComplete && !gameOver) {
+    if (!levelComplete && !gameOver && !isPaused) {
       updateEmergencySystem(deltaSeconds);
       if (!gameOver) {
         updateWorkers(deltaSeconds);
@@ -2753,7 +2841,16 @@
 
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
-  window.addEventListener("blur", () => heldKeys.clear());
+  window.addEventListener("blur", () => {
+    heldKeys.clear();
+    if (!levelComplete && !gameOver) {
+      isPaused = true;
+      syncGameControls();
+      drawScene();
+    }
+  });
+  pauseButton.addEventListener("click", togglePause);
+  restartButton.addEventListener("click", restartLevel);
   const resizeObserver = new ResizeObserver(resizeCanvas);
   resizeObserver.observe(canvas);
   window.addEventListener("beforeunload", () => resizeObserver.disconnect(), {
