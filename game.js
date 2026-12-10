@@ -166,6 +166,12 @@
     3: {
       name: "ASSEMBLY ANNEX",
       spawn: { x: 640, y: 360 },
+      startingRepairKits: 2,
+      maximumRepairKits: 4,
+      supplies: [
+        { id: "west-spare-kit", x: 450, y: 360, amount: 1 },
+        { id: "east-spare-kit", x: 850, y: 500, amount: 1 },
+      ],
       obstacles: [
         { x: 130, y: 150, width: 160, height: 75, type: "rack" },
         { x: 370, y: 160, width: 68, height: 95, type: "column" },
@@ -305,6 +311,12 @@
     walkingTime: 0,
   }));
   let HAZARDS = [];
+  let SUPPLIES = [];
+  let REPAIR_KITS = 0;
+  let MAX_REPAIR_KITS = 0;
+  let SCORE = 0;
+  let resourceFeedbackTime = 0;
+  let resourceFeedbackText = "";
   let COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
   const PLAYER_RADIUS = 15;
   const PLAYER_SPEED = 220;
@@ -950,6 +962,17 @@
       panelX + 14,
       panelY + 14
     );
+    context.textAlign = "center";
+    context.fillStyle = "#62c9d2";
+    context.font = "700 9px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.06em";
+    context.fillText(
+      currentLevel === 3
+        ? `SCORE ${SCORE}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}`
+        : `SCORE ${SCORE}`,
+      panelX + panelWidth / 2,
+      panelY + 14
+    );
     context.textAlign = "right";
     context.fillStyle = levelComplete ? "#62c9d2" : "#dce4e3";
     context.font = "700 11px Segoe UI, Arial, sans-serif";
@@ -1003,9 +1026,13 @@
       context.fillStyle = machine.repaired
         ? "#62c9d2"
         : isNearby
-          ? currentLevel === 2 && machine.feedbackTime > 0
-            ? machine.lastFeedbackColor
-            : "#ffcf70"
+          ? currentLevel === 3 &&
+            !machine.repairStarted &&
+            REPAIR_KITS === 0
+            ? "#f08070"
+            : currentLevel === 2 && machine.feedbackTime > 0
+              ? machine.lastFeedbackColor
+              : "#ffcf70"
           : "#f08070";
       context.font = "700 8px Segoe UI, Arial, sans-serif";
       context.textAlign = "right";
@@ -1017,7 +1044,11 @@
               ? machine.feedbackTime > 0
                 ? machine.lastFeedback
                 : "TAP E"
-              : "HOLD E"
+              : currentLevel === 3 &&
+                !machine.repairStarted &&
+                REPAIR_KITS === 0
+                ? "NO KIT"
+                : "HOLD E"
             : "FAULT / APPROACH",
         panelX + panelWidth - 14,
         rowY + 8
@@ -1105,6 +1136,72 @@
     );
   }
 
+  function drawSupplyPickups() {
+    for (const supply of SUPPLIES) {
+      if (supply.collected) {
+        continue;
+      }
+
+      context.save();
+      context.fillStyle = "rgba(98, 201, 210, 0.14)";
+      context.beginPath();
+      context.arc(supply.x, supply.y, 19, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#1d3035";
+      context.fillRect(supply.x - 12, supply.y - 9, 24, 18);
+      context.strokeStyle = "#62c9d2";
+      context.lineWidth = 1.5;
+      context.strokeRect(supply.x - 11.5, supply.y - 8.5, 23, 17);
+      context.fillStyle = "#ffcf70";
+      context.fillRect(supply.x - 1.5, supply.y - 6, 3, 12);
+      context.fillRect(supply.x - 6, supply.y - 1.5, 12, 3);
+      context.fillStyle = "#a9e3e3";
+      context.font = "700 8px Segoe UI, Arial, sans-serif";
+      context.letterSpacing = "0.08em";
+      context.textAlign = "center";
+      context.fillText("SPARE KIT", supply.x, supply.y + 25);
+      context.restore();
+    }
+  }
+
+  function drawResourceFeedback() {
+    if (resourceFeedbackTime <= 0) {
+      return;
+    }
+
+    const feedbackWidth = 144;
+    const feedbackHeight = 24;
+    const feedbackX = Math.max(
+      8,
+      Math.min(
+        LOGICAL_WIDTH - feedbackWidth - 8,
+        player.x - feedbackWidth / 2
+      )
+    );
+    const feedbackY = Math.max(150, player.y - 56);
+    context.fillStyle = "rgba(11, 18, 21, 0.94)";
+    context.fillRect(feedbackX, feedbackY, feedbackWidth, feedbackHeight);
+    context.strokeStyle =
+      resourceFeedbackText === "NO REPAIR KITS" ? "#f08070" : "#62c9d2";
+    context.lineWidth = 1;
+    context.strokeRect(
+      feedbackX + 0.5,
+      feedbackY + 0.5,
+      feedbackWidth - 1,
+      feedbackHeight - 1
+    );
+    context.fillStyle =
+      resourceFeedbackText === "NO REPAIR KITS" ? "#f08070" : "#a9e3e3";
+    context.font = "700 9px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.textAlign = "center";
+    context.fillText(
+      resourceFeedbackText,
+      feedbackX + feedbackWidth / 2,
+      feedbackY + 15
+    );
+  }
+
   function drawFactoryEnvironment() {
     const background = context.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
     background.addColorStop(0, "#182126");
@@ -1131,6 +1228,7 @@
     for (const machine of MACHINES) {
       drawRepairMachine(machine);
     }
+    drawSupplyPickups();
 
     context.fillStyle = "rgba(218, 226, 218, 0.42)";
     context.font = "600 9px Segoe UI, Arial, sans-serif";
@@ -1443,6 +1541,37 @@
     }
   }
 
+  function collectRepairSupplies() {
+    if (currentLevel !== 3) {
+      return;
+    }
+
+    for (const supply of SUPPLIES) {
+      if (
+        supply.collected ||
+        Math.hypot(player.x - supply.x, player.y - supply.y) > 24
+      ) {
+        continue;
+      }
+
+      const addedKits = Math.min(
+        supply.amount,
+        MAX_REPAIR_KITS - REPAIR_KITS
+      );
+      if (addedKits === 0) {
+        resourceFeedbackText = "KITS FULL";
+        resourceFeedbackTime = 1;
+        continue;
+      }
+
+      supply.collected = true;
+      REPAIR_KITS += addedKits;
+      SCORE += 50 * addedKits;
+      resourceFeedbackText = `SUPPLY +${addedKits}  /  +${50 * addedKits} SCORE`;
+      resourceFeedbackTime = 1.2;
+    }
+  }
+
   function updatePlayer(deltaSeconds) {
     if (currentLevel === 2) {
       repairTimingTime += deltaSeconds;
@@ -1453,6 +1582,7 @@
         );
       }
     }
+    resourceFeedbackTime = Math.max(0, resourceFeedbackTime - deltaSeconds);
 
     const movement = getMovementVector();
     if (movement.x === 0 && movement.y === 0) {
@@ -1484,6 +1614,7 @@
       }
     }
 
+    collectRepairSupplies();
     const machine = getNearbyMachine();
     if (
       currentLevel !== 2 &&
@@ -1491,15 +1622,35 @@
       heldKeys.has("e") &&
       !machine.repaired
     ) {
-      machine.repairProgress = Math.min(
-        1,
-        machine.repairProgress + deltaSeconds / REPAIR_DURATION_SECONDS
-      );
-      machine.repaired = machine.repairProgress === 1;
+      if (currentLevel === 3 && !machine.repairStarted) {
+        if (REPAIR_KITS === 0) {
+          resourceFeedbackText = "NO REPAIR KITS";
+          resourceFeedbackTime = 0.2;
+        } else {
+          REPAIR_KITS -= 1;
+          machine.repairStarted = true;
+          resourceFeedbackText = "REPAIR KIT USED";
+          resourceFeedbackTime = 0.8;
+        }
+      }
+      if (currentLevel !== 3 || machine.repairStarted) {
+        const wasRepaired = machine.repaired;
+        machine.repairProgress = Math.min(
+          1,
+          machine.repairProgress + deltaSeconds / REPAIR_DURATION_SECONDS
+        );
+        machine.repaired = machine.repairProgress === 1;
+        if (machine.repaired && !wasRepaired) {
+          SCORE += 100;
+        }
+      }
     }
     if (!levelComplete && MACHINES.every((target) => target.repaired)) {
+      if (currentLevel === 3) {
+        SCORE += REPAIR_KITS * 25;
+      }
       levelComplete = true;
-      levelLabel.textContent = `BUILD 13.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 14.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -1518,6 +1669,7 @@
 
     if (timingError <= PRECISION_PERFECT_TOLERANCE) {
       machine.precisionHits += 1;
+      SCORE += 25;
       machine.repairProgress = Math.min(
         1,
         machine.repairProgress + PRECISION_PERFECT_PROGRESS
@@ -1526,6 +1678,7 @@
       machine.lastFeedbackColor = "#62c9d2";
     } else if (timingError <= PRECISION_GOOD_TOLERANCE) {
       machine.precisionHits += 1;
+      SCORE += 10;
       machine.repairProgress = Math.min(
         1,
         machine.repairProgress + PRECISION_GOOD_PROGRESS
@@ -1541,7 +1694,10 @@
       machine.lastFeedbackColor = "#f08070";
     }
 
-    machine.repaired = machine.repairProgress === 1;
+    if (machine.repairProgress === 1 && !machine.repaired) {
+      machine.repaired = true;
+      SCORE += 100;
+    }
   }
 
   function drawWorkerContactAlert() {
@@ -1620,7 +1776,7 @@
         ? "Repair both targets. Hold E nearby; keep clear of patrols."
         : currentLevel === 2
           ? "Tap E in the cyan timing zone. Misses reduce repair progress."
-          : "Repair all three systems. Hold E nearby and navigate the aisles.",
+          : "Each repair uses a kit. Collect spare crates to replenish and score.",
       panelX + 10,
       panelY + 34
     );
@@ -1668,6 +1824,16 @@
       LOGICAL_WIDTH / 2,
       panelY + 137
     );
+    context.fillStyle = "#ffcf70";
+    context.font = "700 11px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.fillText(
+      currentLevel === 3
+        ? `FINAL SCORE ${SCORE}  /  KITS LEFT ${REPAIR_KITS}`
+        : `FINAL SCORE ${SCORE}`,
+      LOGICAL_WIDTH / 2,
+      panelY + 164
+    );
     if (currentLevel === 2) {
       const accuracySummary = MACHINES.map(
         (machine) =>
@@ -1679,7 +1845,7 @@
       context.fillText(
         accuracySummary,
         LOGICAL_WIDTH / 2,
-        panelY + 164
+        panelY + 180
       );
     }
     context.fillStyle = "#ffcf70";
@@ -1692,7 +1858,7 @@
           ? "PRESS N FOR LEVEL 03  /  R TO REPLAY"
           : "PRESS R TO REPLAY LEVEL 03",
       LOGICAL_WIDTH / 2,
-      panelY + (currentLevel === 2 ? 194 : 180)
+      panelY + (currentLevel === 2 ? 202 : 188)
     );
   }
 
@@ -1704,6 +1870,7 @@
     drawTutorialMessage();
     drawPlayer();
     drawPrecisionGauge(getNearbyMachine());
+    drawResourceFeedback();
     drawWorkerContactAlert();
     drawLevelCompleteOverlay();
   }
@@ -1720,6 +1887,7 @@
       ...machine,
       repairProgress: 0,
       repaired: false,
+      repairStarted: false,
       precisionAttempts: 0,
       precisionHits: 0,
       feedbackTime: 0,
@@ -1731,6 +1899,13 @@
       walkingTime: 0,
     }));
     HAZARDS = config.hazards.map((hazard) => ({ ...hazard }));
+    SUPPLIES = (config.supplies || []).map((supply) => ({
+      ...supply,
+      collected: false,
+    }));
+    REPAIR_KITS = config.startingRepairKits || 0;
+    MAX_REPAIR_KITS = config.maximumRepairKits || 0;
+    SCORE = 0;
     COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
 
     player.x = config.spawn.x;
@@ -1742,9 +1917,11 @@
     workerContactTime = 0;
     hazardContactTime = 0;
     repairTimingTime = 0;
+    resourceFeedbackTime = 0;
+    resourceFeedbackText = "";
     levelComplete = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 13.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 14.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
