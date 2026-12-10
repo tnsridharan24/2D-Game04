@@ -448,6 +448,7 @@
   let REPAIR_KITS = 0;
   let MAX_REPAIR_KITS = 0;
   let SCORE = 0;
+  let EMERGENCY_COMPLETION_BONUS = 0;
   let resourceFeedbackTime = 0;
   let resourceFeedbackText = "";
   let PLAYER_HEALTH = 0;
@@ -1615,7 +1616,7 @@
     if (PLAYER_HEALTH === 0) {
       gameOver = true;
       gameOverReason = "OPERATOR HEALTH DEPLETED";
-      levelLabel.textContent = `BUILD 15.00  /  LEVEL 04 FAILED`;
+      levelLabel.textContent = `BUILD 16.00  /  LEVEL 04 FAILED`;
     }
   }
 
@@ -1636,7 +1637,7 @@
     if (EMERGENCY_TIME_REMAINING === 0) {
       gameOver = true;
       gameOverReason = "EMERGENCY COUNTDOWN EXPIRED";
-      levelLabel.textContent = `BUILD 15.00  /  LEVEL 04 FAILED`;
+      levelLabel.textContent = `BUILD 16.00  /  LEVEL 04 FAILED`;
       return;
     }
 
@@ -1912,12 +1913,21 @@
         }
       }
     }
-    if (!gameOver && !levelComplete && MACHINES.every((target) => target.repaired)) {
+    if (
+      !gameOver &&
+      !levelComplete &&
+      MACHINES.every((target) => target.repaired)
+    ) {
       if (currentLevel === 3) {
         SCORE += REPAIR_KITS * 25;
+      } else if (currentLevel === 4) {
+        const timeBonus = Math.floor(EMERGENCY_TIME_REMAINING) * 5;
+        const healthBonus = PLAYER_HEALTH * 100;
+        EMERGENCY_COMPLETION_BONUS = timeBonus + healthBonus;
+        SCORE += EMERGENCY_COMPLETION_BONUS;
       }
       levelComplete = true;
-      levelLabel.textContent = `BUILD 15.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 16.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -2054,7 +2064,7 @@
           ? "Tap E in the cyan timing zone. Misses reduce repair progress."
           : currentLevel === 3
             ? "Each repair uses a kit. Collect spare crates to replenish and score."
-            : "Prioritise the boiler. Surges pause repairs; impacts cost health.",
+            : "Boiler first. Surges pause repairs; time and HP add score.",
       panelX + 10,
       panelY + 34
     );
@@ -2100,7 +2110,7 @@
           ? "Both cross-bay repair targets have been restored."
           : currentLevel === 3
             ? "All three assembly line systems are back online."
-            : "Emergency systems stabilized before the countdown.",
+            : "Boiler, coolant and power systems restored.",
       LOGICAL_WIDTH / 2,
       panelY + 137
     );
@@ -2110,7 +2120,9 @@
     context.fillText(
       currentLevel === 3
         ? `FINAL SCORE ${SCORE}  /  KITS LEFT ${REPAIR_KITS}`
-        : `FINAL SCORE ${SCORE}`,
+        : currentLevel === 4
+          ? `FINAL SCORE ${SCORE}  /  BONUS +${EMERGENCY_COMPLETION_BONUS}  /  ${formatEmergencyTime()} LEFT  /  HP ${PLAYER_HEALTH}`
+          : `FINAL SCORE ${SCORE}`,
       LOGICAL_WIDTH / 2,
       panelY + 164
     );
@@ -2238,6 +2250,7 @@
     MAX_PLAYER_HEALTH = config.playerHealth || 0;
     PLAYER_HEALTH = MAX_PLAYER_HEALTH;
     EMERGENCY_TIME_REMAINING = config.timeLimitSeconds || 0;
+    EMERGENCY_COMPLETION_BONUS = 0;
     PLAYER_DAMAGE_COOLDOWN = 0;
     emergencyAlertTime = 0;
     emergencyAlertText = "";
@@ -2260,7 +2273,7 @@
     levelComplete = false;
     gameOver = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 15.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 16.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
