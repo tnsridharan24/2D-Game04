@@ -3,6 +3,8 @@
 
   const LOGICAL_WIDTH = 1280;
   const LOGICAL_HEIGHT = 720;
+  const MAX_LEVEL = 5;
+  const PROGRESS_STORAGE_KEY = "shift-protocol-progress-v1";
   const FLOOR_BOUNDS = { x: 70, y: 76, width: 1140, height: 568 };
   const LEVEL_CONFIGS = {
     1: {
@@ -616,6 +618,11 @@
   let REPAIR_KITS = 0;
   let MAX_REPAIR_KITS = 0;
   let SCORE = 0;
+  let LEVEL_START_SCORE = 0;
+  let BEST_SCORE = 0;
+  let HIGHEST_UNLOCKED_LEVEL = 1;
+  let RESUME_LEVEL = 1;
+  let RESUME_SCORE = 0;
   let EMERGENCY_COMPLETION_BONUS = 0;
   let resourceFeedbackTime = 0;
   let resourceFeedbackText = "";
@@ -655,6 +662,7 @@
   let hazardContactTime = 0;
   let repairTimingTime = 0;
   let levelComplete = false;
+  let campaignVictory = false;
   const player = {
     x: 640,
     y: 330,
@@ -1311,12 +1319,12 @@
     context.letterSpacing = "0.06em";
     context.fillText(
       currentLevel === 5
-        ? `TIME ${formatEmergencyTime()}  /  HP ${PLAYER_HEALTH}/${MAX_PLAYER_HEALTH}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}  /  SCORE ${SCORE}`
+        ? `TIME ${formatEmergencyTime()}  /  HP ${PLAYER_HEALTH}/${MAX_PLAYER_HEALTH}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}  /  RUN ${SCORE}`
         : REPAIR_KIT_LEVELS.has(currentLevel)
-          ? `SCORE ${SCORE}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}`
+          ? `RUN ${SCORE}  /  KITS ${REPAIR_KITS}/${MAX_REPAIR_KITS}`
           : SURVIVAL_LEVELS.has(currentLevel)
-            ? `TIME ${formatEmergencyTime()}  /  HP ${PLAYER_HEALTH}/${MAX_PLAYER_HEALTH}  /  SCORE ${SCORE}`
-            : `SCORE ${SCORE}`,
+            ? `TIME ${formatEmergencyTime()}  /  HP ${PLAYER_HEALTH}/${MAX_PLAYER_HEALTH}  /  RUN ${SCORE}`
+            : `RUN ${SCORE}`,
       panelX + panelWidth / 2,
       panelY + 14
     );
@@ -1800,10 +1808,15 @@
     PLAYER_DAMAGE_COOLDOWN = 1.25;
     triggerEmergencyAlert("IMPACT DETECTED  /  HEALTH -1");
     if (PLAYER_HEALTH === 0) {
-      gameOver = true;
-      gameOverReason = "OPERATOR HEALTH DEPLETED";
-      levelLabel.textContent = `BUILD 17.00  /  LEVEL 0${currentLevel} FAILED`;
+      finishGame("OPERATOR HEALTH DEPLETED");
     }
+  }
+
+  function finishGame(reason) {
+    gameOver = true;
+    gameOverReason = reason;
+    levelLabel.textContent = `BUILD 18.00  /  LEVEL 0${currentLevel} FAILED`;
+    recordBestScore();
   }
 
   function updateEmergencySystem(deltaSeconds) {
@@ -1821,9 +1834,7 @@
       EMERGENCY_TIME_REMAINING - deltaSeconds
     );
     if (EMERGENCY_TIME_REMAINING === 0) {
-      gameOver = true;
-      gameOverReason = "EMERGENCY COUNTDOWN EXPIRED";
-      levelLabel.textContent = `BUILD 17.00  /  LEVEL 0${currentLevel} FAILED`;
+      finishGame("EMERGENCY COUNTDOWN EXPIRED");
       return;
     }
 
@@ -2118,7 +2129,20 @@
         SCORE += EMERGENCY_COMPLETION_BONUS;
       }
       levelComplete = true;
-      levelLabel.textContent = `BUILD 17.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      if (currentLevel < MAX_LEVEL) {
+        HIGHEST_UNLOCKED_LEVEL = Math.max(
+          HIGHEST_UNLOCKED_LEVEL,
+          currentLevel + 1
+        );
+        RESUME_LEVEL = currentLevel + 1;
+      } else {
+        campaignVictory = true;
+        RESUME_LEVEL = currentLevel;
+      }
+      RESUME_SCORE = campaignVictory ? LEVEL_START_SCORE : SCORE;
+      BEST_SCORE = Math.max(BEST_SCORE, SCORE);
+      saveCampaignProgress();
+      levelLabel.textContent = `BUILD 18.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
@@ -2266,7 +2290,7 @@
   }
 
   function drawLevelCompleteOverlay() {
-    if (!levelComplete) {
+    if (!levelComplete || campaignVictory) {
       return;
     }
 
@@ -2298,7 +2322,7 @@
     context.fillStyle = "#aab7b9";
     context.font = "500 14px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.04em";
-    context.fillText(
+    const completionSummary =
       currentLevel === 1
         ? "Both damaged machines have been restored."
         : currentLevel === 2
@@ -2307,7 +2331,11 @@
             ? "All three assembly line systems are back online."
             : currentLevel === 4
               ? "Boiler, coolant and power systems restored."
-              : "All four final factory systems are back online.",
+              : "All four final factory systems are back online.";
+    context.fillText(
+      currentLevel < MAX_LEVEL
+        ? `${completionSummary}  LEVEL 0${currentLevel + 1} UNLOCKED.`
+        : completionSummary,
       LOGICAL_WIDTH / 2,
       panelY + 137
     );
@@ -2316,12 +2344,12 @@
     context.letterSpacing = "0.08em";
     context.fillText(
       currentLevel === 5
-        ? `SCORE ${SCORE}  /  BONUS +${EMERGENCY_COMPLETION_BONUS}  /  ${formatEmergencyTime()} LEFT  /  HP ${PLAYER_HEALTH}  /  KITS ${REPAIR_KITS}`
+        ? `RUN ${SCORE}  /  BONUS +${EMERGENCY_COMPLETION_BONUS}  /  ${formatEmergencyTime()} LEFT  /  HP ${PLAYER_HEALTH}  /  KITS ${REPAIR_KITS}`
         : currentLevel === 4
-          ? `FINAL SCORE ${SCORE}  /  BONUS +${EMERGENCY_COMPLETION_BONUS}  /  ${formatEmergencyTime()} LEFT  /  HP ${PLAYER_HEALTH}`
+          ? `RUN ${SCORE}  /  BONUS +${EMERGENCY_COMPLETION_BONUS}  /  ${formatEmergencyTime()} LEFT  /  HP ${PLAYER_HEALTH}`
           : REPAIR_KIT_LEVELS.has(currentLevel)
-            ? `FINAL SCORE ${SCORE}  /  KITS LEFT ${REPAIR_KITS}`
-            : `FINAL SCORE ${SCORE}`,
+            ? `RUN ${SCORE}  /  BEST ${BEST_SCORE}  /  KITS LEFT ${REPAIR_KITS}`
+            : `RUN ${SCORE}  /  BEST ${BEST_SCORE}`,
       LOGICAL_WIDTH / 2,
       panelY + 164
     );
@@ -2349,11 +2377,56 @@
           ? "PRESS N FOR LEVEL 03  /  R TO REPLAY"
           : currentLevel === 3
             ? "PRESS N FOR LEVEL 04  /  R TO REPLAY"
-            : currentLevel === 4
-              ? "PRESS N FOR LEVEL 05  /  R TO REPLAY"
-              : "PRESS R TO REPLAY LEVEL 05",
+            : "PRESS N FOR NEXT LEVEL  /  R TO REPLAY",
       LOGICAL_WIDTH / 2,
       panelY + (currentLevel === 2 ? 202 : 188)
+    );
+  }
+
+  function drawVictoryOverlay() {
+    if (!campaignVictory) {
+      return;
+    }
+
+    const panelX = 365;
+    const panelY = 252;
+    const panelWidth = 550;
+    const panelHeight = 216;
+    context.fillStyle = "rgba(5, 9, 12, 0.74)";
+    context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    context.fillStyle = "rgba(15, 25, 30, 0.98)";
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
+    context.strokeStyle = "#ffcf70";
+    context.lineWidth = 2;
+    context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+    context.textAlign = "center";
+    context.fillStyle = "#ffcf70";
+    context.font = "700 14px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.2em";
+    context.fillText("CAMPAIGN COMPLETE  /  5 OF 5 LEVELS", LOGICAL_WIDTH / 2, panelY + 45);
+    context.fillStyle = "#edf1ef";
+    context.font = "800 34px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.06em";
+    context.fillText("FACTORY SECURED", LOGICAL_WIDTH / 2, panelY + 102);
+    context.fillStyle = "#aab7b9";
+    context.font = "500 14px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.04em";
+    context.fillText("All five factory sectors are restored.", LOGICAL_WIDTH / 2, panelY + 137);
+    context.fillStyle = "#ffcf70";
+    context.font = "700 11px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.fillText(
+      `FINAL RUN SCORE ${SCORE}  /  BEST SCORE ${BEST_SCORE}`,
+      LOGICAL_WIDTH / 2,
+      panelY + 164
+    );
+    context.font = "700 12px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.12em";
+    context.fillText(
+      "PRESS N FOR NEW CAMPAIGN  /  R TO REPLAY LEVEL 05",
+      LOGICAL_WIDTH / 2,
+      panelY + 188
     );
   }
 
@@ -2394,7 +2467,11 @@
     context.fillStyle = "#ffcf70";
     context.font = "700 11px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.08em";
-    context.fillText(`FINAL SCORE ${SCORE}`, LOGICAL_WIDTH / 2, panelY + 164);
+    context.fillText(
+      `RUN SCORE ${SCORE}  /  BEST ${BEST_SCORE}`,
+      LOGICAL_WIDTH / 2,
+      panelY + 164
+    );
     context.font = "700 12px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
     context.fillText(
@@ -2415,7 +2492,98 @@
     drawResourceFeedback();
     drawWorkerContactAlert();
     drawLevelCompleteOverlay();
+    drawVictoryOverlay();
     drawGameOverOverlay();
+  }
+
+  function readCampaignProgress() {
+    let serializedProgress;
+    try {
+      serializedProgress = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    } catch (error) {
+      console.error("Unable to read saved campaign progress.", error);
+      return {
+        highestUnlockedLevel: 1,
+        resumeLevel: 1,
+        resumeScore: 0,
+        bestScore: 0,
+      };
+    }
+
+    if (serializedProgress === null) {
+      return {
+        highestUnlockedLevel: 1,
+        resumeLevel: 1,
+        resumeScore: 0,
+        bestScore: 0,
+      };
+    }
+
+    let progress;
+    try {
+      progress = JSON.parse(serializedProgress);
+    } catch (error) {
+      console.error("Saved campaign progress is not valid JSON.", error);
+      return {
+        highestUnlockedLevel: 1,
+        resumeLevel: 1,
+        resumeScore: 0,
+        bestScore: 0,
+      };
+    }
+
+    if (
+      progress === null ||
+      typeof progress !== "object" ||
+      !Number.isInteger(progress.highestUnlockedLevel) ||
+      progress.highestUnlockedLevel < 1 ||
+      progress.highestUnlockedLevel > MAX_LEVEL ||
+      !Number.isInteger(progress.resumeLevel) ||
+      progress.resumeLevel < 1 ||
+      progress.resumeLevel > progress.highestUnlockedLevel ||
+      !Number.isSafeInteger(progress.resumeScore) ||
+      progress.resumeScore < 0 ||
+      !Number.isSafeInteger(progress.bestScore) ||
+      progress.bestScore < 0
+    ) {
+      console.error("Saved campaign progress has invalid values.");
+      return {
+        highestUnlockedLevel: 1,
+        resumeLevel: 1,
+        resumeScore: 0,
+        bestScore: 0,
+      };
+    }
+
+    return {
+      highestUnlockedLevel: progress.highestUnlockedLevel,
+      resumeLevel: progress.resumeLevel,
+      resumeScore: progress.resumeScore,
+      bestScore: progress.bestScore,
+    };
+  }
+
+  function saveCampaignProgress() {
+    try {
+      window.localStorage.setItem(
+        PROGRESS_STORAGE_KEY,
+        JSON.stringify({
+          highestUnlockedLevel: HIGHEST_UNLOCKED_LEVEL,
+          resumeLevel: RESUME_LEVEL,
+          resumeScore: RESUME_SCORE,
+          bestScore: BEST_SCORE,
+        })
+      );
+    } catch (error) {
+      console.error("Unable to save campaign progress.", error);
+    }
+  }
+
+  function recordBestScore() {
+    if (SCORE > BEST_SCORE) {
+      BEST_SCORE = SCORE;
+      saveCampaignProgress();
+    }
   }
 
   function loadLevel(level) {
@@ -2425,6 +2593,8 @@
     }
 
     currentLevel = level;
+    RESUME_LEVEL = level;
+    RESUME_SCORE = SCORE;
     STATIC_OBSTACLES = config.obstacles;
     MACHINES = config.machines.map((machine) => ({
       ...machine,
@@ -2461,7 +2631,7 @@
     emergencyAlertText = "";
     gameOver = false;
     gameOverReason = "";
-    SCORE = 0;
+    campaignVictory = false;
     COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
 
     player.x = config.spawn.x;
@@ -2476,13 +2646,20 @@
     resourceFeedbackTime = 0;
     resourceFeedbackText = "";
     levelComplete = false;
-    gameOver = false;
+    LEVEL_START_SCORE = SCORE;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 17.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 18.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    saveCampaignProgress();
   }
 
   function restartLevel() {
+    SCORE = LEVEL_START_SCORE;
     loadLevel(currentLevel);
+  }
+
+  function startNewCampaign() {
+    SCORE = 0;
+    loadLevel(1);
   }
 
   function getNearbyMachine() {
@@ -2503,9 +2680,13 @@
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (levelComplete && key === "n" && currentLevel < 5) {
+    if (levelComplete && key === "n") {
       event.preventDefault();
-      loadLevel(currentLevel + 1);
+      if (campaignVictory) {
+        startNewCampaign();
+      } else if (currentLevel < MAX_LEVEL) {
+        loadLevel(currentLevel + 1);
+      }
       return;
     }
     if (key === "r" && (levelComplete || gameOver)) {
@@ -2578,7 +2759,13 @@
   window.addEventListener("beforeunload", () => resizeObserver.disconnect(), {
     once: true,
   });
-  loadLevel(1);
+  const savedProgress = readCampaignProgress();
+  HIGHEST_UNLOCKED_LEVEL = savedProgress.highestUnlockedLevel;
+  RESUME_LEVEL = savedProgress.resumeLevel;
+  RESUME_SCORE = savedProgress.resumeScore;
+  BEST_SCORE = savedProgress.bestScore;
+  SCORE = RESUME_SCORE;
+  loadLevel(RESUME_LEVEL);
   resizeCanvas();
   requestAnimationFrame((timestamp) => renderFrame(timestamp, timestamp));
 })();
