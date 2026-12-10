@@ -178,6 +178,12 @@
   const PLAYER_SPEED = 220;
   const REPAIR_INTERACTION_RANGE = 74;
   const REPAIR_DURATION_SECONDS = 3;
+  const PRECISION_CYCLE_SECONDS = 1.8;
+  const PRECISION_PERFECT_TOLERANCE = 0.055;
+  const PRECISION_GOOD_TOLERANCE = 0.17;
+  const PRECISION_PERFECT_PROGRESS = 0.34;
+  const PRECISION_GOOD_PROGRESS = 0.22;
+  const PRECISION_MISS_PENALTY = 0.1;
   const MOVEMENT_KEYS = new Set([
     "arrowup",
     "arrowdown",
@@ -191,6 +197,7 @@
   const heldKeys = new Set();
   let workerContactTime = 0;
   let hazardContactTime = 0;
+  let repairTimingTime = 0;
   let levelComplete = false;
   const player = {
     x: 640,
@@ -760,10 +767,29 @@
         rowY + 8
       );
 
+      if (currentLevel === 2) {
+        const accuracy =
+          machine.precisionAttempts === 0
+            ? "--"
+            : `${Math.round(
+                (machine.precisionHits / machine.precisionAttempts) * 100
+              )}%`;
+        context.fillStyle = "#96a5a7";
+        context.font = "700 8px Segoe UI, Arial, sans-serif";
+        context.textAlign = "left";
+        context.fillText(
+          `ACC ${accuracy}`,
+          progressX + progressWidth + 45,
+          rowY + 8
+        );
+      }
+
       context.fillStyle = machine.repaired
         ? "#62c9d2"
         : isNearby
-          ? "#ffcf70"
+          ? currentLevel === 2 && machine.feedbackTime > 0
+            ? machine.lastFeedbackColor
+            : "#ffcf70"
           : "#f08070";
       context.font = "700 8px Segoe UI, Arial, sans-serif";
       context.textAlign = "right";
@@ -771,12 +797,86 @@
         machine.repaired
           ? "REPAIRED"
           : isNearby
-            ? "HOLD E"
+            ? currentLevel === 2
+              ? machine.feedbackTime > 0
+                ? machine.lastFeedback
+                : "TAP E"
+              : "HOLD E"
             : "FAULT / APPROACH",
         panelX + panelWidth - 14,
         rowY + 8
       );
     });
+  }
+
+  function drawPrecisionGauge(machine) {
+    if (currentLevel !== 2 || !machine || machine.repaired) {
+      return;
+    }
+
+    const gaugeWidth = 132;
+    const gaugeHeight = 29;
+    const gaugeX = Math.max(
+      8,
+      Math.min(LOGICAL_WIDTH - gaugeWidth - 8, player.x - gaugeWidth / 2)
+    );
+    const gaugeY = Math.max(150, player.y - 54);
+    const trackX = gaugeX + 9;
+    const trackY = gaugeY + 19;
+    const trackWidth = gaugeWidth - 18;
+    const phase =
+      (repairTimingTime % PRECISION_CYCLE_SECONDS) /
+      PRECISION_CYCLE_SECONDS;
+    const feedbackVisible = machine.feedbackTime > 0;
+
+    context.fillStyle = "rgba(11, 18, 21, 0.94)";
+    context.fillRect(gaugeX, gaugeY, gaugeWidth, gaugeHeight);
+    context.strokeStyle = feedbackVisible
+      ? machine.lastFeedbackColor
+      : "rgba(149, 171, 173, 0.62)";
+    context.lineWidth = 1;
+    context.strokeRect(
+      gaugeX + 0.5,
+      gaugeY + 0.5,
+      gaugeWidth - 1,
+      gaugeHeight - 1
+    );
+    context.textAlign = "center";
+    context.font = "700 8px Segoe UI, Arial, sans-serif";
+    context.letterSpacing = "0.08em";
+    context.fillStyle = feedbackVisible
+      ? machine.lastFeedbackColor
+      : "#dce4e3";
+    context.fillText(
+      feedbackVisible ? machine.lastFeedback : "PRESS E IN CYAN ZONE",
+      gaugeX + gaugeWidth / 2,
+      gaugeY + 11
+    );
+
+    context.fillStyle = "#263238";
+    context.fillRect(trackX, trackY, trackWidth, 5);
+    context.fillStyle = "rgba(98, 201, 210, 0.48)";
+    context.fillRect(
+      trackX + trackWidth * 0.33,
+      trackY,
+      trackWidth * 0.34,
+      5
+    );
+    context.fillStyle = "rgba(98, 201, 210, 0.95)";
+    context.fillRect(
+      trackX +
+        trackWidth * (0.5 - PRECISION_PERFECT_TOLERANCE),
+      trackY,
+      trackWidth * PRECISION_PERFECT_TOLERANCE * 2,
+      5
+    );
+    context.fillStyle = "#dce4e3";
+    context.fillRect(
+      trackX + trackWidth * phase - 1,
+      trackY - 2,
+      2,
+      9
+    );
   }
 
   function drawFactoryEnvironment() {
@@ -1108,6 +1208,16 @@
   }
 
   function updatePlayer(deltaSeconds) {
+    if (currentLevel === 2) {
+      repairTimingTime += deltaSeconds;
+      for (const machine of MACHINES) {
+        machine.feedbackTime = Math.max(
+          0,
+          (machine.feedbackTime || 0) - deltaSeconds
+        );
+      }
+    }
+
     const movement = getMovementVector();
     if (movement.x === 0 && movement.y === 0) {
       player.walkingTime = 0;
@@ -1139,7 +1249,12 @@
     }
 
     const machine = getNearbyMachine();
-    if (machine && heldKeys.has("e") && !machine.repaired) {
+    if (
+      currentLevel === 1 &&
+      machine &&
+      heldKeys.has("e") &&
+      !machine.repaired
+    ) {
       machine.repairProgress = Math.min(
         1,
         machine.repairProgress + deltaSeconds / REPAIR_DURATION_SECONDS
@@ -1148,8 +1263,49 @@
     }
     if (!levelComplete && MACHINES.every((target) => target.repaired)) {
       levelComplete = true;
-      levelLabel.textContent = `BUILD 09.00  /  LEVEL 0${currentLevel} COMPLETE`;
+      levelLabel.textContent = `BUILD 10.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
+  }
+
+  function attemptPrecisionRepair() {
+    const machine = getNearbyMachine();
+    if (!machine || machine.repaired) {
+      return;
+    }
+
+    const phase =
+      (repairTimingTime % PRECISION_CYCLE_SECONDS) /
+      PRECISION_CYCLE_SECONDS;
+    const timingError = Math.abs(phase - 0.5);
+    machine.precisionAttempts += 1;
+    machine.feedbackTime = 0.9;
+
+    if (timingError <= PRECISION_PERFECT_TOLERANCE) {
+      machine.precisionHits += 1;
+      machine.repairProgress = Math.min(
+        1,
+        machine.repairProgress + PRECISION_PERFECT_PROGRESS
+      );
+      machine.lastFeedback = "PERFECT +34%";
+      machine.lastFeedbackColor = "#62c9d2";
+    } else if (timingError <= PRECISION_GOOD_TOLERANCE) {
+      machine.precisionHits += 1;
+      machine.repairProgress = Math.min(
+        1,
+        machine.repairProgress + PRECISION_GOOD_PROGRESS
+      );
+      machine.lastFeedback = "GOOD +22%";
+      machine.lastFeedbackColor = "#ffcf70";
+    } else {
+      machine.repairProgress = Math.max(
+        0,
+        machine.repairProgress - PRECISION_MISS_PENALTY
+      );
+      machine.lastFeedback = "MISS -10%";
+      machine.lastFeedbackColor = "#f08070";
+    }
+
+    machine.repaired = machine.repairProgress === 1;
   }
 
   function drawWorkerContactAlert() {
@@ -1222,7 +1378,7 @@
     context.fillText(
       currentLevel === 1
         ? "Repair both targets. Hold E nearby; keep clear of patrols."
-        : "Two active targets. Avoid workers and the moving crane.",
+        : "Tap E in the cyan timing zone. Misses reduce repair progress.",
       panelX + 10,
       panelY + 34
     );
@@ -1287,6 +1443,7 @@
     drawRepairHud();
     drawTutorialMessage();
     drawPlayer();
+    drawPrecisionGauge(getNearbyMachine());
     drawWorkerContactAlert();
     drawLevelCompleteOverlay();
   }
@@ -1303,6 +1460,11 @@
       ...machine,
       repairProgress: 0,
       repaired: false,
+      precisionAttempts: 0,
+      precisionHits: 0,
+      feedbackTime: 0,
+      lastFeedback: "",
+      lastFeedbackColor: "#dce4e3",
     }));
     WORKERS = config.workers.map((worker) => ({
       ...worker,
@@ -1319,9 +1481,10 @@
     heldKeys.clear();
     workerContactTime = 0;
     hazardContactTime = 0;
+    repairTimingTime = 0;
     levelComplete = false;
     facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
-    levelLabel.textContent = `BUILD 09.00  /  LEVEL 0${currentLevel} ACTIVE`;
+    levelLabel.textContent = `BUILD 10.00  /  LEVEL 0${currentLevel} ACTIVE`;
   }
 
   function restartLevel() {
@@ -1357,6 +1520,13 @@
       return;
     }
     if (levelComplete) {
+      return;
+    }
+    if (key === "e" && currentLevel === 2) {
+      event.preventDefault();
+      if (!event.repeat) {
+        attemptPrecisionRepair();
+      }
       return;
     }
     if (MOVEMENT_KEYS.has(key) || key === "e") {
