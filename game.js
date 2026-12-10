@@ -4,77 +4,164 @@
   const LOGICAL_WIDTH = 1280;
   const LOGICAL_HEIGHT = 720;
   const FLOOR_BOUNDS = { x: 70, y: 76, width: 1140, height: 568 };
-  const STATIC_OBSTACLES = [
-    { x: 138, y: 158, width: 68, height: 78, type: "column" },
-    { x: 268, y: 154, width: 176, height: 78, type: "rack" },
-    { x: 515, y: 164, width: 68, height: 78, type: "column" },
-    { x: 786, y: 148, width: 128, height: 108, type: "crate" },
-    { x: 1002, y: 166, width: 156, height: 78, type: "rack" },
-    { x: 134, y: 382, width: 118, height: 98, type: "crate" },
-    { x: 302, y: 432, width: 68, height: 84, type: "column" },
-    { x: 456, y: 376, width: 186, height: 88, type: "rack" },
-    { x: 704, y: 414, width: 124, height: 98, type: "crate" },
-    { x: 898, y: 346, width: 68, height: 84, type: "column" },
-    { x: 1014, y: 410, width: 144, height: 82, type: "rack" },
-    { x: 438, y: 548, width: 142, height: 58, type: "crate" },
-    { x: 786, y: 548, width: 142, height: 58, type: "crate" },
-  ];
-  const MACHINES = [
-    {
-      id: "press-01",
-      shortLabel: "P-01",
-      name: "PNEUMATIC PRESS",
-      x: 690,
-      y: 300,
-      width: 82,
-      height: 70,
-      repairProgress: 0,
-      repaired: false,
+  const LEVEL_CONFIGS = {
+    1: {
+      name: "MAIN FLOOR",
+      spawn: { x: 640, y: 330 },
+      obstacles: [
+        { x: 138, y: 158, width: 68, height: 78, type: "column" },
+        { x: 268, y: 154, width: 176, height: 78, type: "rack" },
+        { x: 515, y: 164, width: 68, height: 78, type: "column" },
+        { x: 786, y: 148, width: 128, height: 108, type: "crate" },
+        { x: 1002, y: 166, width: 156, height: 78, type: "rack" },
+        { x: 134, y: 382, width: 118, height: 98, type: "crate" },
+        { x: 302, y: 432, width: 68, height: 84, type: "column" },
+        { x: 456, y: 376, width: 186, height: 88, type: "rack" },
+        { x: 704, y: 414, width: 124, height: 98, type: "crate" },
+        { x: 898, y: 346, width: 68, height: 84, type: "column" },
+        { x: 1014, y: 410, width: 144, height: 82, type: "rack" },
+        { x: 438, y: 548, width: 142, height: 58, type: "crate" },
+        { x: 786, y: 548, width: 142, height: 58, type: "crate" },
+      ],
+      machines: [
+        {
+          id: "press-01",
+          shortLabel: "P-01",
+          name: "PNEUMATIC PRESS",
+          x: 690,
+          y: 300,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "generator-02",
+          shortLabel: "G-02",
+          name: "COOLANT GENERATOR",
+          x: 150,
+          y: 265,
+          width: 74,
+          height: 70,
+        },
+      ],
+      workers: [
+        {
+          id: "aisle-worker",
+          x: 560,
+          y: 340,
+          radius: 12,
+          speed: 54,
+          axis: "x",
+          minimum: 280,
+          maximum: 600,
+          direction: 1,
+        },
+        {
+          id: "inspection-worker",
+          x: 970,
+          y: 282,
+          radius: 12,
+          speed: 48,
+          axis: "y",
+          minimum: 264,
+          maximum: 326,
+          direction: 1,
+        },
+      ],
+      hazards: [],
     },
-    {
-      id: "generator-02",
-      shortLabel: "G-02",
-      name: "COOLANT GENERATOR",
-      x: 150,
-      y: 265,
-      width: 74,
-      height: 70,
-      repairProgress: 0,
-      repaired: false,
+    2: {
+      name: "GENERATOR HALL",
+      spawn: { x: 640, y: 330 },
+      obstacles: [
+        { x: 145, y: 154, width: 145, height: 78, type: "rack" },
+        { x: 365, y: 142, width: 68, height: 104, type: "column" },
+        { x: 545, y: 156, width: 132, height: 82, type: "crate" },
+        { x: 905, y: 148, width: 175, height: 76, type: "rack" },
+        { x: 130, y: 390, width: 136, height: 82, type: "crate" },
+        { x: 340, y: 392, width: 155, height: 82, type: "rack" },
+        { x: 580, y: 405, width: 76, height: 105, type: "column" },
+        { x: 810, y: 390, width: 145, height: 84, type: "rack" },
+        { x: 1040, y: 440, width: 110, height: 88, type: "crate" },
+        { x: 315, y: 555, width: 145, height: 56, type: "crate" },
+        { x: 830, y: 555, width: 160, height: 56, type: "crate" },
+      ],
+      machines: [
+        {
+          id: "turbine-01",
+          shortLabel: "T-01",
+          name: "TURBINE CONTROL",
+          x: 700,
+          y: 270,
+          width: 82,
+          height: 70,
+        },
+        {
+          id: "cooling-02",
+          shortLabel: "C-02",
+          name: "COOLING ARRAY",
+          x: 1080,
+          y: 270,
+          width: 82,
+          height: 70,
+        },
+      ],
+      workers: [
+        {
+          id: "crossbay-worker",
+          x: 510,
+          y: 340,
+          radius: 12,
+          speed: 54,
+          axis: "x",
+          minimum: 300,
+          maximum: 600,
+          direction: 1,
+        },
+        {
+          id: "east-worker",
+          x: 970,
+          y: 282,
+          radius: 12,
+          speed: 48,
+          axis: "y",
+          minimum: 264,
+          maximum: 326,
+          direction: 1,
+        },
+      ],
+      hazards: [
+        {
+          id: "crane-sweeper",
+          x: 480,
+          y: 520,
+          width: 58,
+          height: 22,
+          speed: 122,
+          minimum: 480,
+          maximum: 780,
+          direction: 1,
+        },
+      ],
     },
-  ];
-  const WORKERS = [
-    {
-      id: "aisle-worker",
-      x: 560,
-      y: 340,
-      radius: 12,
-      speed: 54,
-      axis: "x",
-      minimum: 280,
-      maximum: 600,
-      direction: 1,
-      walkingTime: 0,
-    },
-    {
-      id: "inspection-worker",
-      x: 970,
-      y: 282,
-      radius: 12,
-      speed: 48,
-      axis: "y",
-      minimum: 264,
-      maximum: 326,
-      direction: 1,
-      walkingTime: 0,
-    },
-  ];
-  const WORKER_STARTS = WORKERS.map((worker) => ({
+  };
+  let currentLevel = 1;
+  let STATIC_OBSTACLES = LEVEL_CONFIGS[1].obstacles;
+  let MACHINES = LEVEL_CONFIGS[1].machines.map((machine) => ({
+    ...machine,
+    repairProgress: 0,
+    repaired: false,
+  }));
+  let WORKERS = LEVEL_CONFIGS[1].workers.map((worker) => ({
+    ...worker,
+    walkingTime: 0,
+  }));
+  let WORKER_STARTS = WORKERS.map((worker) => ({
     x: worker.x,
     y: worker.y,
     direction: worker.direction,
   }));
-  const COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
+  let HAZARDS = [];
+  let COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
   const PLAYER_RADIUS = 15;
   const PLAYER_SPEED = 220;
   const REPAIR_INTERACTION_RANGE = 74;
@@ -91,6 +178,7 @@
   ]);
   const heldKeys = new Set();
   let workerContactTime = 0;
+  let hazardContactTime = 0;
   let levelComplete = false;
   const player = {
     x: 640,
@@ -101,9 +189,14 @@
   };
   const canvas = document.querySelector("#game-canvas");
   const context = canvas?.getContext("2d");
+  const facilityLabel = document.querySelector(".frame-label-left");
+  const levelLabel = document.querySelector(".frame-label-right");
 
   if (!(canvas instanceof HTMLCanvasElement) || !context) {
     throw new Error("Unable to initialize the game canvas.");
+  }
+  if (!facilityLabel || !levelLabel) {
+    throw new Error("Unable to initialize the game status labels.");
   }
 
   function drawFloor() {
@@ -315,10 +408,19 @@
     context.strokeStyle = "rgba(230, 177, 69, 0.48)";
     context.lineWidth = 3;
     context.beginPath();
-    context.moveTo(392, 260);
-    context.lineTo(392, 530);
-    context.moveTo(888, 260);
-    context.lineTo(888, 530);
+    if (currentLevel === 1) {
+      context.moveTo(392, 260);
+      context.lineTo(392, 530);
+      context.moveTo(888, 260);
+      context.lineTo(888, 530);
+    } else {
+      context.moveTo(470, 266);
+      context.lineTo(470, 498);
+      context.moveTo(810, 266);
+      context.lineTo(810, 498);
+      context.moveTo(470, 382);
+      context.lineTo(810, 382);
+    }
     context.stroke();
     context.restore();
 
@@ -326,12 +428,16 @@
     context.font = "700 10px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.16em";
     context.textAlign = "center";
-    context.fillText("SERVICE AISLE", 640, 310);
+    context.fillText(
+      currentLevel === 1 ? "SERVICE AISLE" : "CROSS-BAY WALKWAY",
+      640,
+      currentLevel === 1 ? 310 : 368
+    );
     context.strokeStyle = "rgba(207, 218, 210, 0.25)";
     context.lineWidth = 1;
     context.beginPath();
-    context.moveTo(540, 322);
-    context.lineTo(740, 322);
+    context.moveTo(540, currentLevel === 1 ? 322 : 380);
+    context.lineTo(740, currentLevel === 1 ? 322 : 380);
     context.stroke();
   }
 
@@ -427,6 +533,65 @@
   function drawWorkers() {
     for (const worker of WORKERS) {
       drawWorker(worker);
+    }
+  }
+
+  function drawHazardRoutes() {
+    for (const hazard of HAZARDS) {
+      context.save();
+      context.setLineDash([10, 10]);
+      context.strokeStyle = "rgba(240, 94, 82, 0.35)";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(hazard.minimum, hazard.y);
+      context.lineTo(hazard.maximum, hazard.y);
+      context.stroke();
+      context.restore();
+
+      context.fillStyle = "rgba(240, 126, 111, 0.72)";
+      context.font = "700 9px Segoe UI, Arial, sans-serif";
+      context.letterSpacing = "0.12em";
+      context.textAlign = "center";
+      context.fillText("CRANE SWEEP  /  KEEP CLEAR", 630, hazard.y - 24);
+    }
+  }
+
+  function drawDynamicHazard(hazard) {
+    const x = hazard.x - hazard.width / 2;
+    const y = hazard.y - hazard.height / 2;
+    const glow = context.createRadialGradient(
+      hazard.x,
+      hazard.y,
+      2,
+      hazard.x,
+      hazard.y,
+      54
+    );
+    glow.addColorStop(0, "rgba(240, 94, 82, 0.2)");
+    glow.addColorStop(1, "rgba(240, 94, 82, 0)");
+    context.fillStyle = glow;
+    context.fillRect(hazard.x - 54, hazard.y - 54, 108, 108);
+
+    context.fillStyle = "rgba(5, 9, 10, 0.55)";
+    context.fillRect(x + 4, y + 6, hazard.width, hazard.height);
+    drawHazardStripe(x, y, hazard.width, hazard.height, 7);
+    context.strokeStyle = "#e7b248";
+    context.lineWidth = 2;
+    context.strokeRect(x + 1, y + 1, hazard.width - 2, hazard.height - 2);
+
+    context.fillStyle = "#242b2d";
+    context.fillRect(hazard.x - 9, y + 3, 18, hazard.height - 6);
+    context.fillStyle = "#f05e52";
+    for (const lightX of [x + 7, x + hazard.width - 7]) {
+      context.beginPath();
+      context.arc(lightX, hazard.y, 3, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  function drawDynamicHazards() {
+    for (const hazard of HAZARDS) {
+      drawDynamicHazard(hazard);
     }
   }
 
@@ -529,7 +694,11 @@
     context.fillStyle = "#dce4e3";
     context.font = "700 12px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
-    context.fillText("LEVEL 01  /  REPAIR OBJECTIVES", panelX + 14, panelY + 14);
+    context.fillText(
+      `LEVEL 0${currentLevel}  /  REPAIR OBJECTIVES`,
+      panelX + 14,
+      panelY + 14
+    );
     context.textAlign = "right";
     context.fillStyle = levelComplete ? "#62c9d2" : "#dce4e3";
     context.font = "700 11px Segoe UI, Arial, sans-serif";
@@ -607,6 +776,7 @@
 
     drawAisleMarkings();
     drawWorkerRoutes();
+    drawHazardRoutes();
     for (const obstacle of STATIC_OBSTACLES) {
       drawStaticObstacle(obstacle);
     }
@@ -620,7 +790,11 @@
     context.textAlign = "left";
     context.fillText("FIXED STRUCTURES  /  KEEP CLEAR", 88, 625);
     context.textAlign = "right";
-    context.fillText("FLOOR ZONE 01", 1192, 625);
+    context.fillText(
+      currentLevel === 1 ? "FLOOR ZONE 01" : "GENERATOR HALL / ZONE 02",
+      1192,
+      625
+    );
   }
 
   function drawPlayer() {
@@ -704,27 +878,48 @@
     });
   }
 
+  function circleIntersectsRectangle(x, y, rectangle, radius) {
+    const closestX = Math.max(
+      rectangle.x,
+      Math.min(x, rectangle.x + rectangle.width)
+    );
+    const closestY = Math.max(
+      rectangle.y,
+      Math.min(y, rectangle.y + rectangle.height)
+    );
+    const distanceX = x - closestX;
+    const distanceY = y - closestY;
+    return distanceX * distanceX + distanceY * distanceY < radius * radius;
+  }
+
   function intersectsStaticObstacle(x, y) {
-    return COLLISION_OBSTACLES.some((obstacle) => {
-      const closestX = Math.max(
-        obstacle.x,
-        Math.min(x, obstacle.x + obstacle.width)
-      );
-      const closestY = Math.max(
-        obstacle.y,
-        Math.min(y, obstacle.y + obstacle.height)
-      );
-      const distanceX = x - closestX;
-      const distanceY = y - closestY;
-      return (
-        distanceX * distanceX + distanceY * distanceY <
-        PLAYER_RADIUS * PLAYER_RADIUS
-      );
-    });
+    return COLLISION_OBSTACLES.some((obstacle) =>
+      circleIntersectsRectangle(x, y, obstacle, PLAYER_RADIUS)
+    );
+  }
+
+  function getHazardCollision(x, y) {
+    return HAZARDS.find((hazard) =>
+      circleIntersectsRectangle(
+        x,
+        y,
+        {
+          x: hazard.x - hazard.width / 2,
+          y: hazard.y - hazard.height / 2,
+          width: hazard.width,
+          height: hazard.height,
+        },
+        PLAYER_RADIUS
+      )
+    );
   }
 
   function canPlayerOccupy(x, y) {
     if (intersectsStaticObstacle(x, y)) {
+      return false;
+    }
+    if (getHazardCollision(x, y)) {
+      hazardContactTime = 0.7;
       return false;
     }
     if (getWorkerCollision(x, y)) {
@@ -771,6 +966,32 @@
     }
   }
 
+  function updateHazards(deltaSeconds) {
+    hazardContactTime = Math.max(0, hazardContactTime - deltaSeconds);
+
+    for (const hazard of HAZARDS) {
+      const nextX = hazard.x + hazard.direction * hazard.speed * deltaSeconds;
+      if (nextX < hazard.minimum || nextX > hazard.maximum) {
+        hazard.direction *= -1;
+        continue;
+      }
+
+      const nextBounds = {
+        x: nextX - hazard.width / 2,
+        y: hazard.y - hazard.height / 2,
+        width: hazard.width,
+        height: hazard.height,
+      };
+      if (circleIntersectsRectangle(player.x, player.y, nextBounds, PLAYER_RADIUS)) {
+        hazard.direction *= -1;
+        hazardContactTime = 0.7;
+        continue;
+      }
+
+      hazard.x = nextX;
+    }
+  }
+
   function updatePlayer(deltaSeconds) {
     const movement = getMovementVector();
     if (movement.x === 0 && movement.y === 0) {
@@ -810,13 +1031,14 @@
       );
       machine.repaired = machine.repairProgress === 1;
     }
-    if (MACHINES.every((target) => target.repaired)) {
+    if (!levelComplete && MACHINES.every((target) => target.repaired)) {
       levelComplete = true;
+      levelLabel.textContent = `BUILD 08.00  /  LEVEL 0${currentLevel} COMPLETE`;
     }
   }
 
   function drawWorkerContactAlert() {
-    if (workerContactTime === 0) {
+    if (workerContactTime === 0 && hazardContactTime === 0) {
       return;
     }
 
@@ -827,6 +1049,7 @@
       Math.min(LOGICAL_WIDTH - alertWidth - 12, player.x - alertWidth / 2)
     );
     const alertY = Math.max(148, player.y - 48);
+    const hazardContact = hazardContactTime > 0;
     context.fillStyle = "rgba(46, 20, 20, 0.94)";
     context.fillRect(alertX, alertY, alertWidth, alertHeight);
     context.strokeStyle = "#f05e52";
@@ -842,7 +1065,9 @@
     context.letterSpacing = "0.12em";
     context.textAlign = "center";
     context.fillText(
-      "WORKER CONTACT  /  KEEP CLEAR",
+      hazardContact
+        ? "MOVING HAZARD  /  KEEP CLEAR"
+        : "WORKER CONTACT  /  KEEP CLEAR",
       alertX + alertWidth / 2,
       alertY + 15
     );
@@ -871,12 +1096,18 @@
     context.font = "700 10px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
     context.textAlign = "left";
-    context.fillText("SHIFT BRIEFING  /  LEVEL 01", panelX + 10, panelY + 15);
+    context.fillText(
+      `${currentLevel === 1 ? "SHIFT" : "CROSS-BAY"} BRIEFING  /  LEVEL 0${currentLevel}`,
+      panelX + 10,
+      panelY + 15
+    );
     context.fillStyle = "#c4cecf";
     context.font = "600 9px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.02em";
     context.fillText(
-      "Repair both targets. Hold E nearby; keep clear of patrols.",
+      currentLevel === 1
+        ? "Repair both targets. Hold E nearby; keep clear of patrols."
+        : "Two active targets. Avoid workers and the moving crane.",
       panelX + 10,
       panelY + 34
     );
@@ -903,7 +1134,11 @@
     context.fillStyle = "#62c9d2";
     context.font = "700 14px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.2em";
-    context.fillText("LEVEL 01  /  COMPLETE", LOGICAL_WIDTH / 2, panelY + 45);
+    context.fillText(
+      `LEVEL 0${currentLevel}  /  COMPLETE`,
+      LOGICAL_WIDTH / 2,
+      panelY + 45
+    );
     context.fillStyle = "#edf1ef";
     context.font = "800 34px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.06em";
@@ -912,19 +1147,28 @@
     context.font = "500 14px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.04em";
     context.fillText(
-      "Both damaged machines have been restored.",
+      currentLevel === 1
+        ? "Both damaged machines have been restored."
+        : "Both cross-bay repair targets have been restored.",
       LOGICAL_WIDTH / 2,
       panelY + 137
     );
     context.fillStyle = "#ffcf70";
     context.font = "700 12px Segoe UI, Arial, sans-serif";
     context.letterSpacing = "0.12em";
-    context.fillText("PRESS R TO REPLAY LEVEL 01", LOGICAL_WIDTH / 2, panelY + 180);
+    context.fillText(
+      currentLevel === 1
+        ? "PRESS N FOR LEVEL 02  /  R TO REPLAY"
+        : "PRESS R TO REPLAY LEVEL 02",
+      LOGICAL_WIDTH / 2,
+      panelY + 180
+    );
   }
 
   function drawScene() {
     drawFactoryEnvironment();
     drawWorkers();
+    drawDynamicHazards();
     drawRepairHud();
     drawTutorialMessage();
     drawPlayer();
@@ -932,26 +1176,46 @@
     drawLevelCompleteOverlay();
   }
 
-  function restartLevel() {
-    levelComplete = false;
-    player.x = 640;
-    player.y = 330;
+  function loadLevel(level) {
+    const config = LEVEL_CONFIGS[level];
+    if (!config) {
+      throw new RangeError(`Unknown level: ${level}`);
+    }
+
+    currentLevel = level;
+    STATIC_OBSTACLES = config.obstacles;
+    MACHINES = config.machines.map((machine) => ({
+      ...machine,
+      repairProgress: 0,
+      repaired: false,
+    }));
+    WORKERS = config.workers.map((worker) => ({
+      ...worker,
+      walkingTime: 0,
+    }));
+    WORKER_STARTS = WORKERS.map((worker) => ({
+      x: worker.x,
+      y: worker.y,
+      direction: worker.direction,
+    }));
+    HAZARDS = config.hazards.map((hazard) => ({ ...hazard }));
+    COLLISION_OBSTACLES = [...STATIC_OBSTACLES, ...MACHINES];
+
+    player.x = config.spawn.x;
+    player.y = config.spawn.y;
     player.facingX = 0;
     player.facingY = -1;
     player.walkingTime = 0;
     heldKeys.clear();
     workerContactTime = 0;
+    hazardContactTime = 0;
+    levelComplete = false;
+    facilityLabel.textContent = `FACILITY 04  /  ${config.name}`;
+    levelLabel.textContent = `BUILD 08.00  /  LEVEL 0${currentLevel} ACTIVE`;
+  }
 
-    MACHINES.forEach((machine) => {
-      machine.repairProgress = 0;
-      machine.repaired = false;
-    });
-    WORKERS.forEach((worker, index) => {
-      worker.x = WORKER_STARTS[index].x;
-      worker.y = WORKER_STARTS[index].y;
-      worker.direction = WORKER_STARTS[index].direction;
-      worker.walkingTime = 0;
-    });
+  function restartLevel() {
+    loadLevel(currentLevel);
   }
 
   function getNearbyMachine() {
@@ -972,6 +1236,11 @@
 
   function handleKeyDown(event) {
     const key = event.key.toLowerCase();
+    if (levelComplete && key === "n" && currentLevel === 1) {
+      event.preventDefault();
+      loadLevel(2);
+      return;
+    }
     if (key === "r" && levelComplete) {
       event.preventDefault();
       restartLevel();
@@ -994,6 +1263,7 @@
     const deltaSeconds = Math.min((timestamp - previousTimestamp) / 1000, 0.05);
     if (!levelComplete) {
       updateWorkers(deltaSeconds);
+      updateHazards(deltaSeconds);
       updatePlayer(deltaSeconds);
     }
     drawScene();
@@ -1027,6 +1297,7 @@
   window.addEventListener("beforeunload", () => resizeObserver.disconnect(), {
     once: true,
   });
+  loadLevel(1);
   resizeCanvas();
   requestAnimationFrame((timestamp) => renderFrame(timestamp, timestamp));
 })();
